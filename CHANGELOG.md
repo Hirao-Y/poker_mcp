@@ -1,5 +1,18 @@
 # CHANGELOG - Poker MCP Server
 
+## [1.18.0] - 2026-11-29
+
+POKER 2.3.5 に合わせた版。
+
+### 中性子の補正（poker_setNeutronCorrection・poker_getNeutronCorrection）
+
+- 壁の中の点の補正 E（`use_enclosure_correction`）を指定できる。POKER 2.3.5 から、線源を四方から囲む遮蔽体（キャスク・容器）の壁の中の評価点に、空洞を渡って戻る中性子の分を形状補正 G の代わりに掛ける（コンクリート・鉄・鉛・土壌）。書かなければ true。
+- E は指定したときか、すでに書いてあるときだけ YAML に書く（POKER 2.3.4 までは知らない項目で入力エラーになるため）。書くときは `poker_cui --schema` の `neutron_correction.use_enclosure_correction` で POKER が 2.3.5 以降か確かめ、古ければ止める。
+- G・F だけを変えたとき、書いてある E はそのまま残す。`reset` で E も消える（既定に戻る）。
+- `poker_getNeutronCorrection` の `effective` に `use_enclosure_correction`。
+- ツールの説明：G は「線源を四方から囲む鉄・鉛の容器（キャスクなど）では false に」。マニフェストの 2 つのツールの説明を定義に合わせた（2.3.4 の前の文のままだった）。
+- 試験 `tests/neutron-correction.test.mjs` に E の項目（書かない・書く・G を変えても残る・summary の行・真偽値でない値）。
+
 ## [1.17.0] - 2026-11-27
 
 POKER 2.3.4 に合わせた版。

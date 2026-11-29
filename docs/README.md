@@ -1,4 +1,4 @@
-﻿# Poker MCP Server - 放射線遮蔽計算支援ツール v1.17.0
+﻿# Poker MCP Server - 放射線遮蔽計算支援ツール v1.18.0
 
 **Claude対応** 放射線遮蔽計算用YAML入力ファイル管理ツール（45 ツール。非同期ジョブ有効時は 48）
 
@@ -390,6 +390,9 @@ obtained separately and licensed separately. FreeCAD も別途入手が必要で
 ## 🔄 更新履歴
 
 詳細は [CHANGELOG.md](../CHANGELOG.md) を参照してください。
+
+### v1.18.0
+- 中性子の補正（poker_setNeutronCorrection・poker_getNeutronCorrection）：壁の中の点の補正 E（use_enclosure_correction、POKER 2.3.5）を指定できる。E は指定したときか、すでに書いてあるときだけ書き、書くときは POKER が 2.3.5 以降か確かめる
 
 ### v1.17.0
 - transform の操作を POKER 2.3.4 に合わせた（回転の中心 center、rotate_by_axis_angle、rotate_by_euler、rotate_by_rpy {roll, pitch, yaw}、rotate_by_matrix は行列式 +1 だけ。旧 rpy（3 値）・eulerzxz・eulerxyz は廃止）
