@@ -268,6 +268,36 @@ export class DetectorValidator {
   }
 
   /**
+   * v1.19.0（POKER 2.3.5）: 曲線を押し出した面（extrude）。POKER（DetectorGrid::extrude）と同じ決まり：
+   *   edge は 0 でない、number は 2〜1000、曲線が全体で edge と平行でない（through の点を結んだ折れ線で調べる。円弧は調べない）
+   */
+  static validateExtrude(extrude, curve, origin) {
+    const err = (msg, field, value) => PokerMcpError.validationError(msg, field, value);
+    if (!extrude || typeof extrude !== 'object' || Array.isArray(extrude)) throw err('extrude はオブジェクト（edge・number）で指定してください', 'extrude', extrude);
+    for (const k of Object.keys(extrude)) if (k !== 'edge' && k !== 'number') throw err(`extrude に ${k} は書けません（書けるのは edge・number）`, `extrude.${k}`, extrude[k]);
+    if (!curve) throw err('extrude は curve と一緒にだけ書けます', 'extrude', extrude);
+    ManifestValidator.validateCoordinateString(extrude.edge, 'extrude.edge');
+    const E = String(extrude.edge).trim().split(/\s+/).map(Number);
+    const el = Math.hypot(E[0], E[1], E[2]);
+    if (!(el > 0)) throw err('extrude.edge が 0 です', 'extrude.edge', extrude.edge);
+    const n = Number(extrude.number);
+    if (!Number.isInteger(n) || n < 2 || n > 1000) throw err('extrude.number は 2 以上 1000 以下の整数にしてください（両端を含む点の数）', 'extrude.number', extrude.number);
+    if (curve.type !== 'arc' && Array.isArray(curve.through)) {
+      const O = String(origin).trim().split(/\s+/).map(Number);
+      const P = [O, ...curve.through.map(s => { const v = String(s).trim().split(/\s+/).map(Number); return curve.coordinates === 'relative' ? v.map((x, i) => x + O[i]) : v; })];
+      let best = 0;
+      for (let i = 1; i < P.length; i++) {
+        const d = [P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]], dl = Math.hypot(d[0], d[1], d[2]);
+        if (!(dl > 0)) continue;
+        const c = [d[1] * E[2] - d[2] * E[1], d[2] * E[0] - d[0] * E[2], d[0] * E[1] - d[1] * E[0]];
+        best = Math.max(best, Math.hypot(c[0], c[1], c[2]) / (dl * el));
+      }
+      if (best < 0.1) throw err('曲線が全体で extrude の向きと平行なので、面になりません', 'extrude.edge', extrude.edge);
+    }
+    return n;
+  }
+
+  /**
    * @param {object} curve
    * @param {string} origin  検出器の origin（x y z）
    * @param {string} [angleUnit]  入力の unit.angle（radian なら 1 回転は 2π）
@@ -504,7 +534,7 @@ export class DetectorValidator {
    * Detector構造全体の包括的検証
    */
   static validateCompleteDetectorStructure(detectorData, yamlData = null) {
-    const { name, origin, grid, curve, transform, show_path_trace } = detectorData;
+    const { name, origin, grid, curve, extrude, transform, show_path_trace } = detectorData;
     
     // 基本情報の検証
     this.validateDetectorBasics(detectorData);
@@ -519,6 +549,11 @@ export class DetectorValidator {
     let curveAnalysis = null;
     if (curve !== undefined && curve !== null) {
       curveAnalysis = this.validateCurve(curve, origin, yamlData?.unit?.angle);
+    }
+    // v1.19.0（POKER 2.3.5）: 曲線を押し出した面。点の数は曲線の点 × 押し出しの段
+    if (extrude !== undefined && extrude !== null) {
+      const nj = this.validateExtrude(extrude, curve, origin);
+      curveAnalysis = { ...curveAnalysis, extrude: nj, curvePoints: curveAnalysis.points, points: curveAnalysis.points * nj };
     }
     
     // Transform参照の検証
@@ -544,7 +579,7 @@ export class DetectorValidator {
    */
   static classifyDetectorType(gridAnalysis, transform, pathTrace, curveAnalysis = null) {
     let type = 'point';  // デフォルト
-    if (curveAnalysis) type = `1d_curve_${curveAnalysis.type}`;   // v1.19.0
+    if (curveAnalysis) type = curveAnalysis.extrude ? `2d_extruded_${curveAnalysis.type}` : `1d_curve_${curveAnalysis.type}`;   // v1.19.0
     
     if (gridAnalysis) {
       const { dimension, orthogonality } = gridAnalysis;

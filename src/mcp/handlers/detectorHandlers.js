@@ -66,6 +66,27 @@ function onlyInArg(v) {
   return list;
 }
 
+// v1.19.0: extrude（曲線を押し出した面）。JSON の文字列で渡されたときも
+function extrudeArg(v) {
+  if (typeof v === 'string') {
+    try { return JSON.parse(v); } catch (e) { throw new ValidationError('extrude は JSON のオブジェクト（edge・number）で指定してください', 'extrude', v); }
+  }
+  return v;
+}
+
+async function requireExtrudeSupport(run) {
+  const c = await checkDetectorKeySupport('extrude', run);
+  if (c.supported === false) {
+    throw PokerMcpError.validationError(
+      `この POKER（版 ${c.version}）は曲線を押し出した面（extrude）に対応していません。POKER 2.3.5 以降が必要です。` +
+      'POKER を更新するか、extrude を外してください。',
+      'extrude', null);
+  }
+  return c.supported === null
+    ? 'poker_cui を呼べなかったため、POKER が曲線を押し出した面（extrude）に対応しているか確かめていません（POKER 2.3.5 以降が必要です）。'
+    : null;
+}
+
 async function requireOnlyInSupport(run) {
   const c = await checkDetectorKeySupport('only_in', run);
   if (c.supported === false) {
@@ -88,6 +109,7 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
         let grid = args.grid; // デフォルト値なしで取得
         const curve = curveArg(args.curve);   // v1.19.0
         const only_in = onlyInArg(args.only_in);   // v1.19.0: 計算する材料
+        const extrude = extrudeArg(args.extrude);   // v1.19.0: 曲線を押し出した面
         
         // gridパラメータの文字列→配列変換
         if (typeof grid === 'string') {
@@ -100,7 +122,8 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
         // v1.19.0: 曲線のときは POKER の対応を確かめる
         const curveNote = (curve !== undefined && curve !== null) ? await requireCurveSupport(schemaRunner) : null;
         const onlyInNote = only_in ? await requireOnlyInSupport(schemaRunner) : null;   // v1.19.0
-        const notes = [curveNote, onlyInNote].filter(Boolean).join(' ');
+        const extrudeNote = (extrude !== undefined && extrude !== null) ? await requireExtrudeSupport(schemaRunner) : null;   // v1.19.0
+        const notes = [curveNote, extrudeNote, onlyInNote].filter(Boolean).join(' ');
         
         // show_path_traceの型変換（文字列から真偽値へ）
         const pathTrace = typeof show_path_trace === 'string' 
@@ -121,7 +144,7 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
         });
         
         // DetectorValidator統合のため、TaskManagerの包括的検証を利用
-        const result = await taskManager.proposeDetector(name, origin, pathTrace, { grid, curve, transform, only_in });
+        const result = await taskManager.proposeDetector(name, origin, pathTrace, { grid, curve, extrude, transform, only_in });
         
         // 検出器の分析情報を追加取得
         const detectorData = {
@@ -130,6 +153,7 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
           show_path_trace: pathTrace,
           ...(grid !== undefined && { grid }),
           ...(curve !== undefined && curve !== null && { curve }),
+          ...(extrude !== undefined && extrude !== null && { extrude }),
           ...(transform && { transform }),
           ...(only_in && { only_in })
         };
@@ -194,6 +218,13 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
           updates.curve = curveArg(updates.curve);
           if (updates.curve !== null) curveNote = await requireCurveSupport(schemaRunner);
         }
+        if (updates.extrude !== undefined) {   // v1.19.0: 曲線を押し出した面（null で外す）
+          updates.extrude = extrudeArg(updates.extrude);
+          if (updates.extrude !== null) {
+            const n = await requireExtrudeSupport(schemaRunner);
+            if (n) curveNote = curveNote ? curveNote + ' ' + n : n;
+          }
+        }
         if (updates.only_in !== undefined) {   // v1.19.0: 計算する材料（null で外す）
           updates.only_in = onlyInArg(updates.only_in);
           if (updates.only_in !== null) {
@@ -212,7 +243,8 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
         const updatedDetectorData = { ...existingDetector, ...updates };
         // v1.19.0: grid と curve はどちらか一方（TaskManager.updateDetector と同じ）
         if (updates.curve !== undefined && updates.curve !== null) delete updatedDetectorData.grid;
-        if ((Array.isArray(updates.grid) && updates.grid.length > 0) || updates.curve === null) delete updatedDetectorData.curve;
+        if ((Array.isArray(updates.grid) && updates.grid.length > 0) || updates.curve === null) { delete updatedDetectorData.curve; delete updatedDetectorData.extrude; }
+        if (updates.extrude === null) delete updatedDetectorData.extrude;
         const analysisResult = taskManager.analyzeDetectorStructure(updatedDetectorData);
         
         logger.info('検出器更新完了', { 

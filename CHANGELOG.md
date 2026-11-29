@@ -2,7 +2,7 @@
 
 ## [1.19.0] - 2026-11-29（未公開）
 
-POKER 2.3.5 の曲線の検出器と、計算する材料（only_in）に合わせた版。
+POKER 2.3.5 の曲線の検出器（曲線を押し出した面を含む）と、計算する材料（only_in）に合わせた版。
 
 ### 検出器（poker_proposeDetector・poker_updateDetector・poker_getDoseMap）
 
@@ -14,6 +14,14 @@ POKER 2.3.5 の曲線の検出器と、計算する材料（only_in）に合わ�
 - `poker_getDoseMap`：英語の表示の `.dose`（「detector :」「source :」、検出器の種類が英語）も読めるようにした（前は日本語の表示だけ）。
 - 間引きの見積もり（thinnedindices の detectorgrid）に曲線の点の数を入れた。
 - 試験 `tests/detector-curve.test.mjs`（`npm run test:curve`）。
+
+### 曲線を押し出した面（detector の extrude）
+
+- `poker_proposeDetector`・`poker_updateDetector` に `extrude`（`edge`・`number`。POKER 2.3.5 以降）。`curve` と一緒に書き、曲線を `edge` の向きに `number` 段押し出した 2 次元の検出器にする。点の並びは i + j × ni（i が曲線に沿う、j が押し出し）。円筒面は円弧（360 度）を軸の向きに押し出す。
+- 検証は POKER と同じ決まり（`edge` が 0 でない、`number` 2〜1000、曲線が全体で `edge` と平行でない、`curve` の無い `extrude` は誤り）。書くときは `poker_cui --schema` の `$defs.detector.properties.extrude` で POKER が 2.3.5 以降か確かめる。
+- `poker_updateDetector`：`extrude: null` で外す（曲線に戻る）。`grid` を書くか `curve: null` にすると `extrude` も外れる。
+- `poker_getDoseMap`：押し出した面の `.dose`（検出器の `extrude`）を読み、`dimensionality` 2、`dims` の i・j、`grid` は [j][i]、`points` に i・j・座標・曲線の横軸の値、`extrude` にベクトルと段の数を返す。
+- 間引きの見積もりに押し出した面の点の数（曲線の点 × 段）。試験 `tests/detector-extrude.test.mjs`（`npm run test:extrude`、`fixtures/extrude_small.dose`）。
 
 ### 計算する材料（detector の only_in）
 

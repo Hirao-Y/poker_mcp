@@ -35,8 +35,9 @@ export class TaskManager {
       
       return {
         name: validation.name,
-        dimension: validation.gridAnalysis ? validation.gridAnalysis.dimension : (validation.curveAnalysis ? 1 : 0),   // v1.19.0: 曲線は 1
-        ...(validation.curveAnalysis ? { curve: { type: validation.curveAnalysis.type, points: validation.curveAnalysis.points, axis: validation.curveAnalysis.axis } } : {}),
+        dimension: validation.gridAnalysis ? validation.gridAnalysis.dimension : (validation.curveAnalysis ? (validation.curveAnalysis.extrude ? 2 : 1) : 0),   // v1.19.0: 曲線は 1、押し出した面は 2
+        ...(validation.curveAnalysis ? { curve: { type: validation.curveAnalysis.type, points: validation.curveAnalysis.points, axis: validation.curveAnalysis.axis,
+          ...(validation.curveAnalysis.extrude ? { extrude: validation.curveAnalysis.extrude, curve_points: validation.curveAnalysis.curvePoints } : {}) } } : {}),
         complexity: validation.complexity,
         type: validation.type,
         isOptimal: optimization.isOptimal,
@@ -404,7 +405,7 @@ export class TaskManager {
     for (const det of (data.detector || [])) {
       let n = 1;
       for (const g of (det.grid || [])) n *= (g.number || 1);
-      if (det.curve) n = DetectorValidator.curvePointCount(det.curve);   // v1.19.0: 曲線の検出器の点の数
+      if (det.curve) n = DetectorValidator.curvePointCount(det.curve) * (det.extrude ? (Number(det.extrude.number) || 1) : 1);   // v1.19.0: 曲線の検出器の点の数（押し出した面は × 段の数）
       detMax = Math.max(detMax, n);
     }
     // 下限を設ける理由:
@@ -996,6 +997,10 @@ export class TaskManager {
       if (Array.isArray(c.number)) out.number = c.number.map(Number);
       else if (c.number !== undefined) out.number = Number(c.number);
       normalized.curve = out;
+    }
+    // v1.19.0（POKER 2.3.5）: 曲線を押し出した面
+    if (normalized.extrude && typeof normalized.extrude === 'object') {
+      normalized.extrude = { edge: this.normalizeCoordinates(normalized.extrude.edge), number: Number(normalized.extrude.number) };
     }
     
     // show_path_traceは必須パラメータのため、デフォルト値設定を削除
@@ -2086,7 +2091,7 @@ export class TaskManager {
   // Detector操作
   async proposeDetector(name, origin, show_path_trace = false, options = {}) {
     try {
-      const { grid, curve, transform, only_in } = options;   // v1.19.0: curve（曲線の検出器）・only_in（計算する材料）。POKER 2.3.5 以降
+      const { grid, curve, extrude, transform, only_in } = options;   // v1.19.0: curve（曲線の検出器）・extrude（押し出した面）・only_in（計算する材料）。POKER 2.3.5 以降
       
       // 基本パラメータの構築
       const detectorData = {
@@ -2098,6 +2103,7 @@ export class TaskManager {
       // 明示的に指定された場合のみプロパティを追加
       if (grid !== undefined) detectorData.grid = grid;
       if (curve !== undefined && curve !== null) detectorData.curve = curve;
+      if (extrude !== undefined && extrude !== null) detectorData.extrude = extrude;   // v1.19.0
       if (transform) detectorData.transform = transform;
       if (only_in !== undefined && only_in !== null) detectorData.only_in = DetectorValidator.validateOnlyIn(only_in, this.data);   // v1.19.0
       
@@ -2176,7 +2182,8 @@ export class TaskManager {
         throw new ValidationError('grid と curve は同時に指定できません', 'curve', updates.curve);
       }
       if (curveGiven && updates.curve !== null) delete updatedDetectorData.grid;
-      if (gridGiven || updates.curve === null) delete updatedDetectorData.curve;
+      if (gridGiven || updates.curve === null) { delete updatedDetectorData.curve; delete updatedDetectorData.extrude; }   // v1.19.0: 曲線を外すと押し出しも外れる
+      if (updates.extrude === null) delete updatedDetectorData.extrude;
       
       // DetectorValidatorによる更新後データの検証
       const validationResult = DetectorValidator.validateCompleteDetectorStructure(
@@ -2205,6 +2212,7 @@ export class TaskManager {
       const normalizedUpdates = this.normalizeDetectorData(updates);
       if (curveGiven && updates.curve !== null && existingDetector.grid) normalizedUpdates.grid = null;   // v1.19.0: grid を外す
       if (gridGiven && existingDetector.curve) normalizedUpdates.curve = null;                          // v1.19.0: curve を外す
+      if ((gridGiven || updates.curve === null) && existingDetector.extrude) normalizedUpdates.extrude = null;   // v1.19.0: extrude も外す
       
       // nameフィールドは削除（名前変更不可）
       delete normalizedUpdates.name;

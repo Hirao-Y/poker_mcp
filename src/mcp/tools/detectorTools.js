@@ -36,6 +36,20 @@ export const CURVE_SCHEMA = {
   additionalProperties: false
 };
 
+// 曲線を押し出した面（extrude、POKER 2.3.5 以降）。curve と一緒に書く（v1.19.0）
+export const EXTRUDE_SCHEMA = {
+  type: 'object',
+  description: '曲線を押し出した面（POKER 2.3.5 以降。curve と一緒に書く）。曲線を edge のベクトルの向きに押し出して 2 次元の検出器にする。' +
+    'number は押し出しの向きの点の数（両端を含む、2〜1000）。点の並びは i + j * ni（i が曲線に沿う、j が押し出し。grid の 2 次元と同じ）。' +
+    '円筒面は円弧（arc、360 度）を軸の向きに押し出す。曲線が全体で edge と平行だと面にならない（誤り）。',
+  properties: {
+    edge: { type: 'string', description: '押し出しのベクトル（x y z形式）', pattern: COORD },
+    number: { type: 'integer', description: '押し出しの向きの点の数（両端を含む）', minimum: 2, maximum: 1000 }
+  },
+  required: ['edge', 'number'],
+  additionalProperties: false
+};
+
 // 計算する材料（only_in、POKER 2.3.5 以降）。この材料の zone の中の点だけ計算する（v1.19.0）
 export const ONLY_IN_SCHEMA = {
   description: '計算する材料（POKER 2.3.5 以降）。材料の名前 1 つか並び。この材料の zone の中の点だけを計算し、' +
@@ -74,7 +88,7 @@ export const detectorTools = [
           properties: { name: NAME, origin: ORIGIN, transform: TRANSFORM, only_in: ONLY_IN_SCHEMA, show_path_trace: SHOW },
           required: ['name', 'origin', 'show_path_trace'],
           additionalProperties: false,
-          not: { anyOf: [{ required: ['grid'] }, { required: ['curve'] }] } // grid・curve の存在を禁止
+          not: { anyOf: [{ required: ['grid'] }, { required: ['curve'] }, { required: ['extrude'] }] } // grid・curve・extrude の存在を禁止
         },
         {
           // 線/面/体積検出器スキーマ（gridプロパティ必須）
@@ -97,7 +111,7 @@ export const detectorTools = [
         },
         {
           // 曲線の1次元検出器スキーマ（curve 必須、POKER 2.3.5 以降。v1.19.0）
-          properties: { name: NAME, origin: ORIGIN, curve: CURVE_SCHEMA, transform: TRANSFORM, only_in: ONLY_IN_SCHEMA, show_path_trace: SHOW },
+          properties: { name: NAME, origin: ORIGIN, curve: CURVE_SCHEMA, extrude: EXTRUDE_SCHEMA, transform: TRANSFORM, only_in: ONLY_IN_SCHEMA, show_path_trace: SHOW },
           required: ['name', 'origin', 'curve', 'show_path_trace'],
           additionalProperties: false
         }
@@ -107,7 +121,7 @@ export const detectorTools = [
 
   {
     name: 'poker_updateDetector',
-    description: '既存検出器のパラメータを更新します（grid を書くと curve は外れ、curve を書くと grid は外れます）',
+    description: '既存検出器のパラメータを更新します（grid を書くと curve・extrude は外れ、curve を書くと grid は外れます）',
     inputSchema: {
       type: 'object',
       properties: {
@@ -125,6 +139,10 @@ export const detectorTools = [
           oneOf: [CURVE_SCHEMA, { type: 'null' }]
         },
         transform: { type: 'string', description: '新しい変換名', pattern: '^[a-zA-Z0-9_]+$', maxLength: 50 },
+        extrude: {
+          description: '新しい押し出し（POKER 2.3.5 以降。曲線の検出器だけ）。null で外す（曲線に戻る）',
+          oneOf: [EXTRUDE_SCHEMA, { type: 'null' }]
+        },
         only_in: {
           description: '新しい計算する材料（POKER 2.3.5 以降。材料の名前 1 つか並び）。null で外す（全部の点を計算する）',
           oneOf: [...ONLY_IN_SCHEMA.oneOf, { type: 'null' }]

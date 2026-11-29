@@ -192,9 +192,12 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
           const v = nums(lines[k]);
           edges.push({ vec: v.slice(0, 3), num: v[v.length - 1] });
         } else if ((c = lines[k].match(/^\s+curve\s*:\s*(\S+)\s+(\d+)\s*$/))) {
-          curve = { type: c[1], n: Number(c[2]), axis: null, unit: null, points: [] };
+          curve = { type: c[1], n: Number(c[2]), axis: null, unit: null, points: [], extrude: null };
         } else if (curve && (c = lines[k].match(/^\s+axis\s*:\s*(\S+)\s+(\S+)\s*$/))) {
           curve.axis = c[1]; curve.unit = c[2];
+        } else if (curve && /^\s+extrude\s*:/.test(lines[k])) {   // v1.19.0（POKER 2.3.5）: 曲線を押し出した面（ベクトルと段の数）
+          const v = nums(lines[k]);
+          curve.extrude = { vec: v.slice(0, 3), num: v[v.length - 1] };
         } else if (curve && /^\s+points\s*:\s*$/.test(lines[k])) {
           continue;
         } else if (curve && /^\s+-\s/.test(lines[k])) {
@@ -215,7 +218,7 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
       note: '点検出器のためマップはありません（executeCalculation の result_total を参照）' };
   }
 
-  const dims = meta.curve ? [meta.curve.n] : meta.edges.map(e => e.num);
+  const dims = meta.curve ? (meta.curve.extrude ? [meta.curve.n, meta.curve.extrude.num] : [meta.curve.n]) : meta.edges.map(e => e.num);
   const ni = dims[0], nj = dims[1] || 1, nk = dims[2] || 1;
   const nTotal = ni * nj * nk;
 
@@ -252,6 +255,36 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
   let excluded = 0;   // v1.19.0（POKER 2.3.5）: only_in で除いた点（値は NaN。JSON では null）の数
 
   // v1.19.0: 曲線の検出器。座標は points、横軸の値（angle か length）も返す。grid は 1 次元と同じ [i]
+  // v1.19.0（POKER 2.3.5）: 曲線を押し出した面。点 (i, j) は points[i] + j / (nj - 1) × extrude、行は i + j * ni。grid は [j][i]
+  if (meta.curve && meta.curve.extrude) {
+    const cv = meta.curve, ex = cv.extrude, key = cv.axis === 'angle' ? 'angle' : 'length';
+    const points = [], grid = [];
+    let min = Infinity, max = -Infinity, maxAt = null;
+    for (let j = 0; j < nj; j++) {
+      const f = nj > 1 ? j / (nj - 1) : 0, row = [];
+      for (let i = 0; i < ni; i++) {
+        const [px, py, pz, a] = cv.points[i];
+        const x = px + f * ex.vec[0], y = py + f * ex.vec[1], z = pz + f * ex.vec[2];
+        const value = rows[i + j * ni][col];
+        if (Number.isNaN(value)) excluded++;
+        if (value < min) min = value;
+        if (value > max) { max = value; maxAt = { i, j, x, y, z, [key]: a }; }
+        points.push({ i, j, x, y, z, [key]: a, value });
+        row.push(value);
+      }
+      grid.push(row);
+    }
+    return {
+      detector: detectorName, dimensionality: 2,
+      curve: { type: cv.type, axis: cv.axis, axis_unit: cv.unit },
+      extrude: { vector: ex.vec, number: nj },
+      dims: { i: ni, j: nj },
+      dose_type: doseType, dose_display: doses[doseIdx].display, ray,
+      unit: doses[doseIdx].unit || (doseType === 'DskinM(AP)' ? 'µGy/h' : 'µSv/h'),
+      available_dose_types: available,
+      total_points: ni * nj, ...(excluded ? { excluded_points: excluded } : {}), min, max, max_at: maxAt, grid, points
+    };
+  }
   if (meta.curve) {
     const cv = meta.curve;
     const key = cv.axis === 'angle' ? 'angle' : 'length';

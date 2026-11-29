@@ -93,7 +93,7 @@
 | **メソッド名** | **機能** | **検出器次元** |
 |---------------|----------|---------------|
 | **poker_proposeDetector** | 検出器作成 | 0D(点), 1D(線), 2D(面), 3D(体積)、曲線（`curve`、POKER 2.3.5 以降・v1.19.0） |
-| **poker_updateDetector** | 検出器パラメータ更新 | 格子分割・曲線・計算する材料（`only_in`）・トレース設定（grid と curve はどちらか一方） |
+| **poker_updateDetector** | 検出器パラメータ更新 | 格子分割・曲線・押し出し（`extrude`）・計算する材料（`only_in`）・トレース設定（grid と curve はどちらか一方） |
 | **poker_deleteDetector** | 検出器削除 | 出力データ影響確認 |
 
 ### ⚙️ **Unit操作系 (5メソッド) - 4キー完全性保証**
@@ -1235,6 +1235,22 @@ v1.12.0 までは E(AP)・DskinM(AP)・H*(10) の並びを決め打ちしてい�
 - `poker_updateDetector` で `grid` を書くと `curve` は外れ、`curve` を書くと `grid` は外れます。`curve: null` で外すと点検出器になります。
 - `poker_getDoseMap` は、曲線の検出器では `grid` が `[i]`、`points` に `i`・座標・横軸の値（`angle` か `length`）、
   `curve` に種類と横軸の種類・単位（`axis`・`axis_unit`）を返します。
+
+#### **曲線を押し出した面（`extrude`、POKER 2.3.5 以降、v1.19.0）**
+
+`curve` に `extrude`（`edge`・`number`）を足すと、曲線を `edge` の向きに押し出した 2 次元の検出器（面）になります。
+`number` は押し出しの向きの点の数（両端を含む、2〜1000）です。円筒面は円弧（360 度）を軸の向きに押し出します。
+
+```json
+{ "name": "drum", "origin": "200 0 0", "show_path_trace": false,
+  "curve": { "type": "arc", "center": "0 0 0", "axis": "0 0 1", "angle": 360, "number": 37 },
+  "extrude": { "edge": "0 0 300", "number": 11 } }
+```
+
+- 点の並びは i + j × ni（i が曲線に沿う、j が押し出し）で、2 次元の grid と同じです。曲線が全体で `edge` と平行だと面にならないので誤りです。
+- `poker_updateDetector` で `extrude: null` にすると外れます（曲線に戻る）。`grid` を書くか `curve: null` にすると `extrude` も外れます。
+- `poker_getDoseMap` は `dimensionality` 2、`dims` の i・j、`grid` を [j][i] で、`points` に i・j・座標・曲線の横軸の値（`angle` か `length`）、
+  `extrude` にベクトルと段の数を返します。
 
 #### **計算する材料（`only_in`、POKER 2.3.5 以降、v1.19.0）**
 

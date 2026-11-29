@@ -607,6 +607,10 @@ export class SafeDataManager {
           if (data.curve && typeof data.curve === 'object') {
             detectorObject.curve = data.curve;
           }
+          // v1.19.0（POKER 2.3.5）: 曲線を押し出した面
+          if (data.extrude && typeof data.extrude === 'object') {
+            detectorObject.extrude = data.extrude;
+          }
           
           // transformが指定されている場合は追加
           if (data.transform) {
@@ -635,6 +639,7 @@ export class SafeDataManager {
                   if (Array.isArray(data[key]) && data[key].length > 0) {
                     detector[key] = data[key];
                     delete detector.curve;   // v1.19.0: grid と curve はどちらか一方
+                    delete detector.extrude;   // v1.19.0: 押し出しは曲線と一緒
                   } else {
                     delete detector[key];
                   }

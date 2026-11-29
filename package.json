@@ -28,6 +28,7 @@
     "test:transform": "node tests/transform-ops.test.mjs",
     "test:curve": "node tests/detector-curve.test.mjs",
     "test:onlyin": "node tests/detector-onlyin.test.mjs",
+    "test:extrude": "node tests/detector-extrude.test.mjs",
     "test:neutron": "node tests/neutron-source.test.mjs && node tests/neutron-correction.test.mjs && node tests/particle-check.test.mjs",
     "prepublishOnly": "npm run check:manifest && node tests/particle-check.test.mjs"
   },
