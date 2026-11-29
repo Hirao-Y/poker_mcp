@@ -680,6 +680,8 @@ export class SafeDataManager {
           use_geometry_correction: data.use_geometry_correction,
           use_finite_medium_correction: data.use_finite_medium_correction
         };
+        // 2.3.5（11/29）: 壁の中の点の補正 E（指定したときか、すでに書いてあったときだけ）
+        if (data.use_enclosure_correction !== undefined) nc.use_enclosure_correction = data.use_enclosure_correction;
         if (Object.prototype.hasOwnProperty.call(this.data, 'neutron_correction')) {
           this.data.neutron_correction = nc;
         } else {

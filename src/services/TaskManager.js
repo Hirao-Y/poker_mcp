@@ -1644,7 +1644,8 @@ export class TaskManager {
       if (c.action === 'setNeutronCorrection') {
         nc = c.data.reset ? null : {
           use_geometry_correction: c.data.use_geometry_correction,
-          use_finite_medium_correction: c.data.use_finite_medium_correction
+          use_finite_medium_correction: c.data.use_finite_medium_correction,
+          ...(c.data.use_enclosure_correction !== undefined ? { use_enclosure_correction: c.data.use_enclosure_correction } : {})   // 2.3.5
         };
       }
       if (c.action === 'setParticle' && c.data.particle !== 'neutron') nc = null;
@@ -1653,8 +1654,9 @@ export class TaskManager {
   }
 
   async setNeutronCorrection(args = {}) {
-    const { use_geometry_correction: g, use_finite_medium_correction: f, reset } = args || {};
-    for (const [key, v] of [['use_geometry_correction', g], ['use_finite_medium_correction', f], ['reset', reset]]) {
+    // 2.3.5（11/29）: e = use_enclosure_correction（壁の中の点の補正 E、POKER 2.3.5 以降）
+    const { use_geometry_correction: g, use_finite_medium_correction: f, use_enclosure_correction: e, reset } = args || {};
+    for (const [key, v] of [['use_geometry_correction', g], ['use_finite_medium_correction', f], ['use_enclosure_correction', e], ['reset', reset]]) {
       if (v !== undefined && typeof v !== 'boolean') {
         throw PokerMcpError.validationError(`${key} は true か false です`, key, v);
       }
@@ -1664,17 +1666,17 @@ export class TaskManager {
         'neutron_correction は中性子のデッキ（particle: neutron）だけに書けます（光子のデッキに書くと POKER の入力エラーになります）。' +
         '中性子の計算なら先に poker_setParticle で particle: neutron にしてください', 'neutron_correction', args);
     }
-    const hasValue = g !== undefined || f !== undefined;
+    const hasValue = g !== undefined || f !== undefined || e !== undefined;
     if (reset === true && hasValue) {
-      throw PokerMcpError.validationError('reset と値（use_geometry_correction・use_finite_medium_correction）は同時に指定できません',
+      throw PokerMcpError.validationError('reset と値（use_geometry_correction・use_finite_medium_correction・use_enclosure_correction）は同時に指定できません',
         'reset', args);
     }
     if (reset === true || !hasValue) {
       await this.dataManager.addPendingChange({ action: 'setNeutronCorrection', data: { reset: true } });
       return {
-        message: '提案: neutron_correction を消す（既定: 形状補正 G・有限媒質補正 F とも true）',
+        message: '提案: neutron_correction を消す（既定: 形状補正 G・有限媒質補正 F・壁の中の点の補正 E とも true。E は POKER 2.3.5 以降）',
         neutron_correction: null,
-        effective: { use_geometry_correction: true, use_finite_medium_correction: true }
+        effective: { use_geometry_correction: true, use_finite_medium_correction: true, use_enclosure_correction: true }
       };
     }
 
@@ -1685,11 +1687,16 @@ export class TaskManager {
     const newG = g !== undefined ? g : curG;
     const newF = f !== undefined ? f : curF;   // POKER 2.3.4: G と F は独立
     const data = { use_geometry_correction: newG, use_finite_medium_correction: newF };
+    // 2.3.5（11/29）: E は指定したときか、すでに書いてあるときだけ書く（古い POKER では知らない項目のため）
+    if (e !== undefined) data.use_enclosure_correction = e;
+    else if (cur.use_enclosure_correction !== undefined) data.use_enclosure_correction = cur.use_enclosure_correction !== false;
     await this.dataManager.addPendingChange({ action: 'setNeutronCorrection', data });
     const words = newG ? (newF ? 'G・F とも有効（野外の体系）' : 'G だけ有効（F は切る。部屋の中の体系など）')
       : (newF ? 'F だけ有効（G は切る。線源を四方から囲む球に近い形の遮蔽体など）' : 'G・F とも切る（補正なし）');
     return {
-      message: `提案: neutron_correction: { use_geometry_correction: ${newG}, use_finite_medium_correction: ${newF} }（${words}）`,
+      message: `提案: neutron_correction: { use_geometry_correction: ${newG}, use_finite_medium_correction: ${newF}` +
+        (data.use_enclosure_correction !== undefined ? `, use_enclosure_correction: ${data.use_enclosure_correction}` : '') +
+        ` }（${words}${data.use_enclosure_correction === false ? '。壁の中の点の補正 E は切る' : ''}）`,
       neutron_correction: data
     };
   }
@@ -1703,8 +1710,9 @@ export class TaskManager {
     if (particle === 'neutron') {
       const g = !(written && written.use_geometry_correction === false);
       const f = !(written && written.use_finite_medium_correction === false);   // POKER 2.3.4: G と F は独立
-      effective = { use_geometry_correction: g, use_finite_medium_correction: f };
-      note = written ? '書いてある値で計算します（G と F は独立）'
+      const e = !(written && written.use_enclosure_correction === false);   // 2.3.5（11/29）: 壁の中の点の補正 E
+      effective = { use_geometry_correction: g, use_finite_medium_correction: f, use_enclosure_correction: e };
+      note = written ? '書いてある値で計算します（G と F は独立。E は POKER 2.3.5 以降）'
         : 'neutron_correction を書いていないので既定（G・F とも true、野外の前提）で計算します。' +
           '床・壁・天井を書いた部屋の中の体系では F を false にしてください';
     } else {

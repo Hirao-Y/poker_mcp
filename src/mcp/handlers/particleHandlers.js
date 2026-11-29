@@ -15,6 +15,7 @@ import { logger } from '../../utils/logger.js';
 
 let neutronSupported = false;   // 対応を確かめられた結果だけを覚える（POKER を入れ替えたら再起動不要で読み直す）
 let correctionSupported = false;   // neutron_correction（POKER 2.3.2 以降）も同じ
+let enclosureSupported = false;   // 2.3.5（11/29）: neutron_correction.use_enclosure_correction（POKER 2.3.5 以降）も同じ
 
 // poker_cui --schema の入力スキーマのトップレベルに項目 key があるか
 async function checkSchemaProperty(key, run, what) {
@@ -28,7 +29,10 @@ async function checkSchemaProperty(key, run, what) {
   const id = String(schema.$id || '');
   const m = id.match(/poker-input-?([\d.]+)\.schema/);
   const version = m ? m[1] : ((schema['x-poker'] && schema['x-poker'].generator) || '不明');
-  return { supported: !!(schema.properties && schema.properties[key]), version };
+  // key は 'neutron_correction.use_enclosure_correction' のように「.」で中の項目も指せる（2.3.5）
+  let node = schema;
+  for (const k of key.split('.')) node = node && node.properties && node.properties[k];
+  return { supported: !!node, version };
 }
 
 /**
@@ -47,6 +51,14 @@ export async function checkNeutronCorrectionSupport(run = runSchema) {
   if (correctionSupported) return { supported: true };
   const c = await checkSchemaProperty('neutron_correction', run, 'neutron_correction への対応');
   if (c.supported) correctionSupported = true;
+  return c;
+}
+
+// 2.3.5（11/29）: 壁の中の点の補正 E（neutron_correction.use_enclosure_correction、POKER 2.3.5 以降）に対応しているか
+export async function checkEnclosureCorrectionSupport(run = runSchema) {
+  if (enclosureSupported) return { supported: true };
+  const c = await checkSchemaProperty('neutron_correction.use_enclosure_correction', run, '壁の中の点の補正 E への対応');
+  if (c.supported) enclosureSupported = true;
   return c;
 }
 
@@ -94,7 +106,8 @@ export function createParticleHandlers(taskManager, { schemaRunner } = {}) {
       // 光子のデッキなら POKER を確かめるまでもなく TaskManager が止める（その理由の方が先に伝わるように）
       const isNeutron = typeof taskManager.effectiveParticle !== 'function' || taskManager.effectiveParticle() === 'neutron';
       const writesValue = isNeutron && a.reset !== true &&
-        (a.use_geometry_correction !== undefined || a.use_finite_medium_correction !== undefined);
+        (a.use_geometry_correction !== undefined || a.use_finite_medium_correction !== undefined ||
+         a.use_enclosure_correction !== undefined);   // 2.3.5（11/29）
       let note = null;
       if (writesValue) {
         const c = await checkNeutronCorrectionSupport(schemaRunner);
@@ -107,6 +120,16 @@ export function createParticleHandlers(taskManager, { schemaRunner } = {}) {
         if (c.supported === null) {
           note = 'poker_cui を呼べなかったため、POKER が neutron_correction に対応しているか確かめていません' +
             '（POKER 2.3.2 以降が必要です）。';
+        }
+        // 2.3.5（11/29）: E を書くときは POKER 2.3.5 以降か確かめる（古い POKER では知らない項目で入力エラーになる）
+        if (a.use_enclosure_correction !== undefined && c.supported !== null) {
+          const ce = await checkEnclosureCorrectionSupport(schemaRunner);
+          if (ce.supported === false) {
+            throw PokerMcpError.validationError(
+              `この POKER（版 ${ce.version}）は壁の中の点の補正 E（use_enclosure_correction）に対応していません。` +
+              'POKER 2.3.5 以降が必要です。POKER を更新するか、use_enclosure_correction を指定せずに設定してください。',
+              'use_enclosure_correction', a);
+          }
         }
       }
       const result = await taskManager.setNeutronCorrection(a);

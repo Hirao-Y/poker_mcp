@@ -10,6 +10,7 @@
 //   5. 計算（POKER 2.3.2 の POKER_CUI）の summary に設定どおりの neutron_correction の行が出る
 //   6. G だけ false にすると F は今の値のまま（POKER 2.3.4 から G と F は独立）
 //   7. 引数なし（reset）で節を消し、既定（G・F とも true）に戻る
+//   8. 壁の中の点の補正 E（POKER 2.3.5）: 指定しなければ書かない。false を指定すると書き、G・F を変えても残る。summary に出る
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -51,6 +52,11 @@ const ncLines = (y) => {   // トップレベルの neutron_correction の節（
   return { at: i, before: L[i - 1] || '', lines: out };
 };
 
+// 2.3.5（11/29）: 計算の summary はその時点で読んで取っておく（2 回目の計算で同じ名前の summary が上書きされるため）
+const readSums = () => { const found = []; const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+  const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/summary/i.test(e.name)) found.push(p); } };
+  walk(T); return found.map(f => fs.readFileSync(f, 'utf8')).join('\n'); };
+let sum5 = '', sumE = '';
 // [ラベル, ツール, 引数, 期待 'ok'|'error', 追加の確認 (text, yaml) => true|string]
 const calls = [
   ['1 光子のデッキで設定', 'poker_setNeutronCorrection', { use_finite_medium_correction: false }, 'error',
@@ -86,7 +92,8 @@ const calls = [
     }],
   ['  getNeutronCorrection', 'poker_getNeutronCorrection', {}, 'ok',
     t => (/"effective": \{\s*"use_geometry_correction": true,\s*"use_finite_medium_correction": false/.test(t) && !/"pending"/.test(t)) || t.slice(0, 160)],
-  ['5 計算', 'poker_executeCalculation', { yaml_file: Y, summary_options: { show_total_dose: true } }, 'ok'],
+  ['5 計算', 'poker_executeCalculation', { yaml_file: Y, summary_options: { show_total_dose: true } }, 'ok',
+    () => { sum5 = readSums(); return sum5.length > 0 || 'summary が無い'; }],
   ['6 G だけ false（F は今の false のまま）', 'poker_setNeutronCorrection', { use_geometry_correction: false }, 'ok',
     t => /use_geometry_correction: false, use_finite_medium_correction: false/.test(t) || t.slice(0, 160)],
   ['  applyChanges', 'poker_applyChanges', {}, 'ok',
@@ -99,6 +106,19 @@ const calls = [
     t => (/use_geometry_correction: false, use_finite_medium_correction: true/.test(t) && /F だけ有効/.test(t)) || t.slice(0, 160)],
   ['3 G false・F true を明示（2.3.4 から書ける）', 'poker_setNeutronCorrection', { use_geometry_correction: false, use_finite_medium_correction: true }, 'ok',
     t => /use_geometry_correction: false, use_finite_medium_correction: true/.test(t) || t.slice(0, 160)],
+  ['  applyChanges', 'poker_applyChanges', {}, 'ok',
+    (t, y) => { const n = ncLines(y); return (n && !/use_enclosure_correction/.test(n.lines.join('\n'))) || 'E を書いた（指定していない）'; }],
+  ['8 E false（POKER 2.3.5）', 'poker_setNeutronCorrection', { use_enclosure_correction: false }, 'ok',
+    t => /use_geometry_correction: false, use_finite_medium_correction: true, use_enclosure_correction: false/.test(t) || t.slice(0, 160)],
+  ['  applyChanges', 'poker_applyChanges', {}, 'ok',
+    (t, y) => { const n = ncLines(y); return (n && /use_enclosure_correction: false/.test(n.lines.join('\n'))) || '書かれていない'; }],
+  ['  getNeutronCorrection', 'poker_getNeutronCorrection', {}, 'ok',
+    t => /"use_enclosure_correction": false/.test(t) || t.slice(0, 200)],
+  ['  計算（E false）', 'poker_executeCalculation', { yaml_file: Y, summary_options: { show_total_dose: true } }, 'ok',
+    () => { sumE = readSums(); return sumE.length > 0 || 'summary が無い'; }],
+  ['8 G を true に（E は false のまま残る）', 'poker_setNeutronCorrection', { use_geometry_correction: true }, 'ok',
+    t => /use_geometry_correction: true, use_finite_medium_correction: true, use_enclosure_correction: false/.test(t) || t.slice(0, 160)],
+  ['3 E が真偽値でない', 'poker_setNeutronCorrection', { use_enclosure_correction: 1 }, 'error'],
 ];
 
 const env = { ...process.env, POKER_MCP_HOME: T, POKER_INSTALL_PATH: POKER_DIR,
@@ -156,8 +176,13 @@ const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) 
   const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/summary/i.test(e.name)) found.push(p); } };
 walk(T);
 const sum = found.map(f => fs.readFileSync(f, 'utf8')).join('\n');
-const okSum = /neutron_correction: \{ use_geometry_correction: true, use_finite_medium_correction: false \}/.test(sum);
+// 2.3.5: summary の行に use_enclosure_correction が増えた（2.3.4 までの POKER では無い）
+const okSum = /neutron_correction: \{ use_geometry_correction: true, use_finite_medium_correction: false(, use_enclosure_correction: true)? \}/.test(sum5);
 console.log((okSum ? 'OK ' : 'NG ') + 'summary の neutron_correction の行（G true・F false）' + (found.length ? '' : '（summary が見つからない）'));
 if (!okSum) ng++;
+// 8 の計算（G false・F true・E false）。POKER 2.3.5 以降でだけ出る
+const okSumE = /neutron_correction: \{ use_geometry_correction: false, use_finite_medium_correction: true, use_enclosure_correction: false \}/.test(sumE);
+console.log((okSumE ? 'OK ' : 'NG ') + 'summary の neutron_correction の行（G false・F true・E false、POKER 2.3.5）');
+if (!okSumE) ng++;
 console.log(ng === 0 ? '\n全て OK' : `\n${ng} 件 NG`);
 process.exit(ng ? 1 : 0);
