@@ -93,7 +93,7 @@
 | **メソッド名** | **機能** | **検出器次元** |
 |---------------|----------|---------------|
 | **poker_proposeDetector** | 検出器作成 | 0D(点), 1D(線), 2D(面), 3D(体積)、曲線（`curve`、POKER 2.3.5 以降・v1.19.0） |
-| **poker_updateDetector** | 検出器パラメータ更新 | 格子分割・曲線・トレース設定（grid と curve はどちらか一方） |
+| **poker_updateDetector** | 検出器パラメータ更新 | 格子分割・曲線・計算する材料（`only_in`）・トレース設定（grid と curve はどちらか一方） |
 | **poker_deleteDetector** | 検出器削除 | 出力データ影響確認 |
 
 ### ⚙️ **Unit操作系 (5メソッド) - 4キー完全性保証**
@@ -1235,6 +1235,25 @@ v1.12.0 までは E(AP)・DskinM(AP)・H*(10) の並びを決め打ちしてい�
 - `poker_updateDetector` で `grid` を書くと `curve` は外れ、`curve` を書くと `grid` は外れます。`curve: null` で外すと点検出器になります。
 - `poker_getDoseMap` は、曲線の検出器では `grid` が `[i]`、`points` に `i`・座標・横軸の値（`angle` か `length`）、
   `curve` に種類と横軸の種類・単位（`axis`・`axis_unit`）を返します。
+
+#### **計算する材料（`only_in`、POKER 2.3.5 以降、v1.19.0）**
+
+`poker_proposeDetector`・`poker_updateDetector` に `only_in`（材料の名前 1 つか並び）を書くと、その材料の zone の中の点だけを計算します。
+部屋の中の空気の点だけを計算し、壁の中の点を除くときなどに使います。点・grid・曲線のどの検出器にも書けます。
+
+```json
+{ "name": "floor", "origin": "-330 -330 100", "show_path_trace": false,
+  "grid": [{ "edge": "660 0 0", "number": 45 }, { "edge": "0 660 0", "number": 45 }], "only_in": ["Air"] }
+```
+
+- 名前は入力の zone の材料（ATMOSPHERE を含む）から選びます（大文字小文字は区別しません）。zone に無い名前は誤りです
+  （zone を提案したばかりのときは、先に `poker_applyChanges` で適用してください）。
+- 境界にちょうど乗った点（壁の表面の点）は計算します。除いた点も番号と並びはそのままで、`.dose` では `NaN`、サマリーでは `excluded`
+  （どの zone・材料の中か）になります。
+- `poker_getDoseMap` は、除いた点の `value` を `null` にし、`excluded_points` に数を返します。`min`・`max`・`max_at` は除いた点を数えません。
+- `poker_updateDetector` で `only_in: null` にすると外れます（全部の点を計算する）。
+- 提案のときに `poker_cui --schema` で POKER が `only_in` に対応しているか確かめ、古い POKER（2.3.4 まで）なら止めます。
+- `.paths` を読む計算（`--path-input`）とは一緒に使えません（POKER が入力の誤りにします）。
 
 #### **poker_getDoseMap の `job_id` 引数**
 

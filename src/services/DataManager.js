@@ -612,6 +612,11 @@ export class SafeDataManager {
           if (data.transform) {
             detectorObject.transform = data.transform;
           }
+
+          // v1.19.0（POKER 2.3.5）: 計算する材料
+          if (Array.isArray(data.only_in) && data.only_in.length > 0) {
+            detectorObject.only_in = data.only_in;
+          }
           
           this.data.detector.push(detectorObject);
         }

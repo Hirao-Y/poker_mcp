@@ -2266,6 +2266,23 @@
                 "pattern": "^[a-zA-Z0-9_]+$",
                 "maxLength": 50
               },
+              "only_in": {
+                "description": "計算する材料（POKER 2.3.5 以降）。材料の名前 1 つか並び。この材料の zone の中の点だけを計算し、ほかの点（壁の中など）は計算しない（点の番号と並びはそのままで、.dose では NaN、サマリーでは excluded、poker_getDoseMap では value が null）。境界にちょうど乗った点は計算する。名前は入力の zone の材料（ATMOSPHERE を含む）から選ぶ（大文字小文字は区別しない）。書かなければ全部の点を計算する。.paths を読む計算（--path-input）とは一緒に使えない。",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                ]
+              },
               "show_path_trace": {
                 "type": "boolean",
                 "description": "透過線の経路トレースをサマリーに出力するか",
@@ -2338,6 +2355,23 @@
                 "description": "適用する変換名（オプション）",
                 "pattern": "^[a-zA-Z0-9_]+$",
                 "maxLength": 50
+              },
+              "only_in": {
+                "description": "計算する材料（POKER 2.3.5 以降）。材料の名前 1 つか並び。この材料の zone の中の点だけを計算し、ほかの点（壁の中など）は計算しない（点の番号と並びはそのままで、.dose では NaN、サマリーでは excluded、poker_getDoseMap では value が null）。境界にちょうど乗った点は計算する。名前は入力の zone の材料（ATMOSPHERE を含む）から選ぶ（大文字小文字は区別しない）。書かなければ全部の点を計算する。.paths を読む計算（--path-input）とは一緒に使えない。",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                ]
               },
               "show_path_trace": {
                 "type": "boolean",
@@ -2442,6 +2476,23 @@
                 "description": "適用する変換名（オプション）",
                 "pattern": "^[a-zA-Z0-9_]+$",
                 "maxLength": 50
+              },
+              "only_in": {
+                "description": "計算する材料（POKER 2.3.5 以降）。材料の名前 1 つか並び。この材料の zone の中の点だけを計算し、ほかの点（壁の中など）は計算しない（点の番号と並びはそのままで、.dose では NaN、サマリーでは excluded、poker_getDoseMap では value が null）。境界にちょうど乗った点は計算する。名前は入力の zone の材料（ATMOSPHERE を含む）から選ぶ（大文字小文字は区別しない）。書かなければ全部の点を計算する。.paths を読む計算（--path-input）とは一緒に使えない。",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                ]
               },
               "show_path_trace": {
                 "type": "boolean",
@@ -2586,6 +2637,26 @@
             "description": "新しい変換名",
             "pattern": "^[a-zA-Z0-9_]+$",
             "maxLength": 50
+          },
+          "only_in": {
+            "description": "新しい計算する材料（POKER 2.3.5 以降。材料の名前 1 つか並び）。null で外す（全部の点を計算する）",
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "show_path_trace": {
             "type": "boolean",

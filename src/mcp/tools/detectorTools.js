@@ -36,6 +36,18 @@ export const CURVE_SCHEMA = {
   additionalProperties: false
 };
 
+// 計算する材料（only_in、POKER 2.3.5 以降）。この材料の zone の中の点だけ計算する（v1.19.0）
+export const ONLY_IN_SCHEMA = {
+  description: '計算する材料（POKER 2.3.5 以降）。材料の名前 1 つか並び。この材料の zone の中の点だけを計算し、' +
+    'ほかの点（壁の中など）は計算しない（点の番号と並びはそのままで、.dose では NaN、サマリーでは excluded、poker_getDoseMap では value が null）。' +
+    '境界にちょうど乗った点は計算する。名前は入力の zone の材料（ATMOSPHERE を含む）から選ぶ（大文字小文字は区別しない）。' +
+    '書かなければ全部の点を計算する。.paths を読む計算（--path-input）とは一緒に使えない。',
+  oneOf: [
+    { type: 'string', minLength: 1 },
+    { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } }
+  ]
+};
+
 const NAME = { type: 'string', description: '検出器の名前（一意である必要があります）', pattern: '^[a-zA-Z0-9_]+$', maxLength: 50 };
 const ORIGIN = { type: 'string', description: '検出器の基準位置（x y z形式）。曲線の検出器では最初の点', pattern: COORD };
 const TRANSFORM = { type: 'string', description: '適用する変換名（オプション）', pattern: '^[a-zA-Z0-9_]+$', maxLength: 50 };
@@ -59,7 +71,7 @@ export const detectorTools = [
       oneOf: [
         {
           // 点検出器スキーマ（grid・curve なし）
-          properties: { name: NAME, origin: ORIGIN, transform: TRANSFORM, show_path_trace: SHOW },
+          properties: { name: NAME, origin: ORIGIN, transform: TRANSFORM, only_in: ONLY_IN_SCHEMA, show_path_trace: SHOW },
           required: ['name', 'origin', 'show_path_trace'],
           additionalProperties: false,
           not: { anyOf: [{ required: ['grid'] }, { required: ['curve'] }] } // grid・curve の存在を禁止
@@ -77,6 +89,7 @@ export const detectorTools = [
               items: GRID_ITEM
             },
             transform: TRANSFORM,
+            only_in: ONLY_IN_SCHEMA,
             show_path_trace: SHOW
           },
           required: ['name', 'origin', 'grid', 'show_path_trace'],
@@ -84,7 +97,7 @@ export const detectorTools = [
         },
         {
           // 曲線の1次元検出器スキーマ（curve 必須、POKER 2.3.5 以降。v1.19.0）
-          properties: { name: NAME, origin: ORIGIN, curve: CURVE_SCHEMA, transform: TRANSFORM, show_path_trace: SHOW },
+          properties: { name: NAME, origin: ORIGIN, curve: CURVE_SCHEMA, transform: TRANSFORM, only_in: ONLY_IN_SCHEMA, show_path_trace: SHOW },
           required: ['name', 'origin', 'curve', 'show_path_trace'],
           additionalProperties: false
         }
@@ -112,6 +125,10 @@ export const detectorTools = [
           oneOf: [CURVE_SCHEMA, { type: 'null' }]
         },
         transform: { type: 'string', description: '新しい変換名', pattern: '^[a-zA-Z0-9_]+$', maxLength: 50 },
+        only_in: {
+          description: '新しい計算する材料（POKER 2.3.5 以降。材料の名前 1 つか並び）。null で外す（全部の点を計算する）',
+          oneOf: [...ONLY_IN_SCHEMA.oneOf, { type: 'null' }]
+        },
         show_path_trace: { type: 'boolean', description: '透過線の経路トレースをサマリーに出力するか' }
       },
       required: ['name'],

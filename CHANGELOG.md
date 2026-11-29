@@ -2,7 +2,7 @@
 
 ## [1.19.0] - 2026-11-29（未公開）
 
-POKER 2.3.5 の曲線の検出器に合わせた版。
+POKER 2.3.5 の曲線の検出器と、計算する材料（only_in）に合わせた版。
 
 ### 検出器（poker_proposeDetector・poker_updateDetector・poker_getDoseMap）
 
@@ -14,6 +14,14 @@ POKER 2.3.5 の曲線の検出器に合わせた版。
 - `poker_getDoseMap`：英語の表示の `.dose`（「detector :」「source :」、検出器の種類が英語）も読めるようにした（前は日本語の表示だけ）。
 - 間引きの見積もり（thinnedindices の detectorgrid）に曲線の点の数を入れた。
 - 試験 `tests/detector-curve.test.mjs`（`npm run test:curve`）。
+
+### 計算する材料（detector の only_in）
+
+- `poker_proposeDetector`・`poker_updateDetector` に `only_in`（材料の名前 1 つか並び。POKER 2.3.5 以降）。その材料の zone の中の点だけを計算し、壁の中などの点は計算しない（境界にちょうど乗った点は計算する）。点・grid・曲線のどの検出器にも書ける。
+- 名前は入力の zone の材料（ATMOSPHERE を含む）にあること（大文字小文字は区別しない。POKER と同じ）。zone に無い名前・空の並びは誤り。文字で渡すときは空白かコンマで区切るか、JSON の配列の文字列。
+- 書くときは `poker_cui --schema` の `$defs.detector.properties.only_in` で POKER が 2.3.5 以降か確かめ、古ければ止める。`poker_updateDetector` で `only_in: null` にすると外す（全部の点を計算する）。
+- `poker_getDoseMap`：除いた点の行（`.dose` では全部の欄が `NaN`）を読めるようにした（前はそこで読むのを止め、「データ不足」になっていた）。除いた点の `value` は `null`、`excluded_points` に数。`min`・`max`・`max_at` は除いた点を数えない。
+- 試験 `tests/detector-onlyin.test.mjs`（`npm run test:onlyin`、`fixtures/onlyin_small.dose`）。
 
 ## [1.18.0] - 2026-11-29
 

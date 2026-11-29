@@ -8,22 +8,24 @@ import { runSchema } from './schemaHandlers.js';
 //   poker_cui --schema の入力スキーマの $defs.detector.properties.curve で確かめる。古い POKER では
 //   計算の段階で「知らない項目 curve」として止まり、原因が分かりにくいため、提案の時点で止める。
 //   poker_cui を呼べず確かめられないときは止めない（YAML の編集だけなら POKER は要らない）。
-let curveSupported = false;   // 対応を確かめられた結果だけを覚える
-export async function checkCurveSupport(run = runSchema) {
-  if (curveSupported) return { supported: true };
+//   v1.19.0: 計算する材料（only_in、POKER 2.3.5 以降）も同じく $defs.detector.properties.only_in で確かめる。
+const supportedKeys = new Set();   // 対応を確かめられた項目だけを覚える
+export async function checkCurveSupport(run = runSchema) { return checkDetectorKeySupport('curve', run); }
+export async function checkDetectorKeySupport(key, run = runSchema) {
+  if (supportedKeys.has(key)) return { supported: true };
   let schema;
   try {
     schema = JSON.parse(await run('input'));
   } catch (e) {
-    logger.warn('poker_cui --schema で曲線の検出器への対応を確かめられませんでした', { error: e.message });
+    logger.warn(`poker_cui --schema で検出器の ${key} への対応を確かめられませんでした`, { error: e.message });
     return { supported: null, reason: e.message };
   }
   const id = String(schema.$id || '');
   const m = id.match(/poker-input-?([\d.]+)\.schema/);
   const version = m ? m[1] : ((schema['x-poker'] && schema['x-poker'].generator) || '不明');
   const det = (schema.$defs && schema.$defs.detector) || (schema.properties && schema.properties.detector && schema.properties.detector.items);
-  const supported = !!(det && det.properties && det.properties.curve);
-  if (supported) curveSupported = true;
+  const supported = !!(det && det.properties && det.properties[key]);
+  if (supported) supportedKeys.add(key);
   return { supported, version };
 }
 
@@ -48,6 +50,35 @@ async function requireCurveSupport(run) {
     : null;
 }
 
+// v1.19.0: only_in（計算する材料）を名前の並びに。JSON の並びの文字列・空白かコンマで区切った文字列も受ける。null は「外す」
+function onlyInArg(v) {
+  if (v === undefined || v === null) return v;
+  let list = v;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (s.startsWith('[')) {
+      try { list = JSON.parse(s); } catch (e) { throw new ValidationError('only_in は材料の名前か、名前の並び（JSON の配列）で指定してください', 'only_in', v); }
+    } else list = s.split(/[\s,]+/);
+  }
+  if (!Array.isArray(list)) list = [list];
+  list = list.map(x => (x === null || x === undefined ? '' : String(x).trim())).filter(x => x !== '');
+  if (list.length === 0) throw new ValidationError('only_in には材料の名前を 1 つ以上書いてください（外すときは null）', 'only_in', v);
+  return list;
+}
+
+async function requireOnlyInSupport(run) {
+  const c = await checkDetectorKeySupport('only_in', run);
+  if (c.supported === false) {
+    throw PokerMcpError.validationError(
+      `この POKER（版 ${c.version}）は計算する材料（only_in）に対応していません。POKER 2.3.5 以降が必要です。` +
+      'POKER を更新するか、only_in を外してください。',
+      'only_in', null);
+  }
+  return c.supported === null
+    ? 'poker_cui を呼べなかったため、POKER が計算する材料（only_in）に対応しているか確かめていません（POKER 2.3.5 以降が必要です）。'
+    : null;
+}
+
 export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
   return {
     // 検出器提案
@@ -56,6 +87,7 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
         const { name, origin, show_path_trace, transform = null } = args;
         let grid = args.grid; // デフォルト値なしで取得
         const curve = curveArg(args.curve);   // v1.19.0
+        const only_in = onlyInArg(args.only_in);   // v1.19.0: 計算する材料
         
         // gridパラメータの文字列→配列変換
         if (typeof grid === 'string') {
@@ -67,6 +99,8 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
         }
         // v1.19.0: 曲線のときは POKER の対応を確かめる
         const curveNote = (curve !== undefined && curve !== null) ? await requireCurveSupport(schemaRunner) : null;
+        const onlyInNote = only_in ? await requireOnlyInSupport(schemaRunner) : null;   // v1.19.0
+        const notes = [curveNote, onlyInNote].filter(Boolean).join(' ');
         
         // show_path_traceの型変換（文字列から真偽値へ）
         const pathTrace = typeof show_path_trace === 'string' 
@@ -87,7 +121,7 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
         });
         
         // DetectorValidator統合のため、TaskManagerの包括的検証を利用
-        const result = await taskManager.proposeDetector(name, origin, pathTrace, { grid, curve, transform });
+        const result = await taskManager.proposeDetector(name, origin, pathTrace, { grid, curve, transform, only_in });
         
         // 検出器の分析情報を追加取得
         const detectorData = {
@@ -96,7 +130,8 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
           show_path_trace: pathTrace,
           ...(grid !== undefined && { grid }),
           ...(curve !== undefined && curve !== null && { curve }),
-          ...(transform && { transform })
+          ...(transform && { transform }),
+          ...(only_in && { only_in })
         };
         const analysisResult = taskManager.analyzeDetectorStructure(detectorData);
         
@@ -118,9 +153,10 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
             gridDimensions: grid ? grid.length : 0,
             ...(analysisResult.curve ? { curve: analysisResult.curve } : {}),   // v1.19.0: 種類・点の数・横軸（angle か length）
             hasTransform: !!transform,
+            ...(only_in ? { only_in } : {}),   // v1.19.0
             pathTrace: show_path_trace
           },
-          ...(curveNote ? { note: curveNote } : {}),
+          ...(notes ? { note: notes } : {}),
           analysis: {
             isOptimal: analysisResult.isOptimal,
             suggestions: analysisResult.suggestions,
@@ -157,6 +193,13 @@ export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
         if (updates.curve !== undefined) {   // v1.19.0
           updates.curve = curveArg(updates.curve);
           if (updates.curve !== null) curveNote = await requireCurveSupport(schemaRunner);
+        }
+        if (updates.only_in !== undefined) {   // v1.19.0: 計算する材料（null で外す）
+          updates.only_in = onlyInArg(updates.only_in);
+          if (updates.only_in !== null) {
+            const n = await requireOnlyInSupport(schemaRunner);
+            if (n) curveNote = curveNote ? curveNote + ' ' + n : n;
+          }
         }
         
         logger.info('検出器更新開始', { name, updates });

@@ -2086,7 +2086,7 @@ export class TaskManager {
   // Detector操作
   async proposeDetector(name, origin, show_path_trace = false, options = {}) {
     try {
-      const { grid, curve, transform } = options;   // v1.19.0: curve（曲線の検出器、POKER 2.3.5 以降）
+      const { grid, curve, transform, only_in } = options;   // v1.19.0: curve（曲線の検出器）・only_in（計算する材料）。POKER 2.3.5 以降
       
       // 基本パラメータの構築
       const detectorData = {
@@ -2099,6 +2099,7 @@ export class TaskManager {
       if (grid !== undefined) detectorData.grid = grid;
       if (curve !== undefined && curve !== null) detectorData.curve = curve;
       if (transform) detectorData.transform = transform;
+      if (only_in !== undefined && only_in !== null) detectorData.only_in = DetectorValidator.validateOnlyIn(only_in, this.data);   // v1.19.0
       
       // DetectorValidatorによる包括的検証
       const validationResult = DetectorValidator.validateCompleteDetectorStructure(
@@ -2162,6 +2163,9 @@ export class TaskManager {
       
       // 既存検出器の存在確認（詳細情報取得のため）
       const existingDetector = this.findDetectorByName(name);
+
+      // v1.19.0: 計算する材料（only_in）。null は「外す」のまま
+      if (updates.only_in !== undefined && updates.only_in !== null) updates = { ...updates, only_in: DetectorValidator.validateOnlyIn(updates.only_in, this.data) };
 
       // 更新データの構築
       const updatedDetectorData = { ...existingDetector, ...updates, name };

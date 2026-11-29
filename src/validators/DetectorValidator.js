@@ -116,6 +116,46 @@ export class DetectorValidator {
   }
 
   /**
+   * v1.19.0（POKER 2.3.5）: 入力の zone の材料（書かれた順、大文字小文字の違いは 1 つに）
+   */
+  static zoneMaterials(data) {
+    const out = [];
+    for (const z of ((data && Array.isArray(data.zone)) ? data.zone : [])) {
+      if (!z || z.material === undefined || z.material === null) continue;
+      const m = String(z.material).trim();
+      if (m && !out.some(x => x.toLowerCase() === m.toLowerCase())) out.push(m);
+    }
+    return out;
+  }
+
+  /**
+   * v1.19.0（POKER 2.3.5）: 計算する材料（only_in）。POKER（YAMLInput の only_in）と同じく、名前は zone の材料
+   * （ATMOSPHERE を含む）にあること（大文字小文字は区別しない）。同じ名前の重なりは 1 つにして、名前の並びを返す。
+   */
+  static validateOnlyIn(onlyIn, data) {
+    const list = Array.isArray(onlyIn) ? onlyIn : [onlyIn];
+    if (list.length === 0) {
+      throw PokerMcpError.validationError('only_in には材料の名前を 1 つ以上書いてください', 'only_in', onlyIn);
+    }
+    const out = [];
+    for (const n of list) {
+      if (typeof n !== 'string' || !/^\S+$/.test(n)) {
+        throw PokerMcpError.validationError(`only_in の材料の名前が正しくありません: ${JSON.stringify(n)}`, 'only_in', onlyIn);
+      }
+      if (!out.some(x => x.toLowerCase() === n.toLowerCase())) out.push(n);
+    }
+    const mats = this.zoneMaterials(data);
+    const bad = out.filter(n => !mats.some(m => m.toLowerCase() === n.toLowerCase()));
+    if (bad.length > 0) {
+      throw PokerMcpError.validationError(
+        `only_in の ${bad.join(', ')} は、入力の zone の材料にありません（zone の材料：${mats.length ? mats.join(', ') : 'なし'}）。` +
+        'zone を提案したばかりのときは、先に poker_applyChanges で適用してください。',
+        'only_in', onlyIn);
+    }
+    return out;
+  }
+
+  /**
    * グリッド次元の検証
    */
   static validateGridDimension(grid) {

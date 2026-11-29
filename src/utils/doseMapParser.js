@@ -233,8 +233,10 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
     for (let k = headerIdxs[h] + 1; k < lines.length && collected.length < nTotal; k++) {
       const t = lines[k].trim();
       if (!t || t.startsWith('#')) { if (collected.length) break; else continue; }
-      const cols = t.split(/\s+/).map(Number);
-      if (cols.some(Number.isNaN)) break;
+      // v1.19.0（POKER 2.3.5）: only_in で除いた点の行は全部の欄が NaN。その欄は NaN のまま読む（ほかの読めない欄は今までどおり止める）
+      const toks = t.split(/\s+/);
+      const cols = toks.map(s => (s === 'NaN' || s === 'nan' ? NaN : Number(s)));
+      if (cols.some((v, c) => Number.isNaN(v) && toks[c] !== 'NaN' && toks[c] !== 'nan')) break;
       collected.push(cols);
     }
     if (collected.length >= nTotal && collected[0].length === nCols) rows = collected;
@@ -247,6 +249,7 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
 
   // 列 = (dose, ray, energy) の入れ子。energy は TOTAL（最後の bin）を取る。
   const col = doseIdx * nRay * E + rayIdx * E + (E - 1);
+  let excluded = 0;   // v1.19.0（POKER 2.3.5）: only_in で除いた点（値は NaN。JSON では null）の数
 
   // v1.19.0: 曲線の検出器。座標は points、横軸の値（angle か length）も返す。grid は 1 次元と同じ [i]
   if (meta.curve) {
@@ -257,6 +260,7 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
     for (let i = 0; i < cv.n; i++) {
       const [x, y, z, a] = cv.points[i];
       const value = rows[i][col];
+      if (Number.isNaN(value)) excluded++;
       if (value < min) min = value;
       if (value > max) { max = value; maxAt = { i, x, y, z, [key]: a }; }
       points.push({ i, x, y, z, [key]: a, value });
@@ -268,7 +272,7 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
       dose_type: doseType, dose_display: doses[doseIdx].display, ray,
       unit: doses[doseIdx].unit || (doseType === 'DskinM(AP)' ? 'µGy/h' : 'µSv/h'),
       available_dose_types: available,
-      total_points: cv.n, min, max, max_at: maxAt, grid: points.map(p => p.value), points
+      total_points: cv.n, ...(excluded ? { excluded_points: excluded } : {}), min, max, max_at: maxAt, grid: points.map(p => p.value), points
     };
   }
   const sp = meta.edges.map(e => e.num > 1 ? e.vec.map(v => v / (e.num - 1)) : [0, 0, 0]);
@@ -280,6 +284,7 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
     const y = meta.origin[1] + i*sp[0][1] + (sp[1]?j*sp[1][1]:0) + (sp[2]?k*sp[2][1]:0);
     const z = meta.origin[2] + i*sp[0][2] + (sp[1]?j*sp[1][2]:0) + (sp[2]?k*sp[2][2]:0);
     const value = rows[r][col];
+    if (Number.isNaN(value)) excluded++;
     if (value < min) min = value;
     if (value > max) { max = value; maxAt = { i, j, k, x, y, z }; }
     points.push({ i, j, ...(nk > 1 ? { k } : {}), x, y, z, value });
@@ -306,6 +311,6 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
     dose_type: doseType, dose_display: doses[doseIdx].display, ray,
     unit: doses[doseIdx].unit || (doseType === 'DskinM(AP)' ? 'µGy/h' : 'µSv/h'),
     available_dose_types: available,
-    total_points: nTotal, min, max, max_at: maxAt, grid, points
+    total_points: nTotal, ...(excluded ? { excluded_points: excluded } : {}), min, max, max_at: maxAt, grid, points
   };
 }
