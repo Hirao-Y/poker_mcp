@@ -92,8 +92,8 @@
 
 | **メソッド名** | **機能** | **検出器次元** |
 |---------------|----------|---------------|
-| **poker_proposeDetector** | 検出器作成 | 0D(点), 1D(線), 2D(面), 3D(体積) |
-| **poker_updateDetector** | 検出器パラメータ更新 | 格子分割・トレース設定 |
+| **poker_proposeDetector** | 検出器作成 | 0D(点), 1D(線), 2D(面), 3D(体積)、曲線（`curve`、POKER 2.3.5 以降・v1.19.0） |
+| **poker_updateDetector** | 検出器パラメータ更新 | 格子分割・曲線・トレース設定（grid と curve はどちらか一方） |
 | **poker_deleteDetector** | 検出器削除 | 出力データ影響確認 |
 
 ### ⚙️ **Unit操作系 (5メソッド) - 4キー完全性保証**
@@ -1211,6 +1211,30 @@ poker_getDoseMap(job_id, detector_name)  … グリッド検出器の線量マ�
 
 v1.12.0 までは E(AP)・DskinM(AP)・H*(10) の並びを決め打ちしていたため、設定によっては別の線量の列を
 返していました（2 番目が空気カーマの設定で `DskinM(AP)` を求めると Kair の値）。
+
+#### **曲線の検出器（`curve`、POKER 2.3.5 以降、v1.19.0）**
+
+`poker_proposeDetector`・`poker_updateDetector` で、`grid` の代わりに `curve` を書くと、曲線に沿った 1 次元の検出器になります。
+最初の点は `origin`。点は 1000 個まで。`transform` は点ごとに掛かります。
+
+| type | 書くもの | 点の置き方 | グラフの横軸 |
+|---|---|---|---|
+| `arc` | `center`・`axis`・`angle`・`number` | origin を center を通る axis のまわりに angle（unit の角度、右ねじ）回す。角度で等間隔 | 始点からの角度 |
+| `polyline` | `through`・`number` | 整数 1 つ：全体を長さで等間隔。区間ごとの並び：各区間を等分（角の点が入る） | 曲線に沿った長さ |
+| `spline` | `through`・`number` | through を通る滑らかな曲線（向心カットマル・ロム）に沿って等間隔 | 曲線に沿った長さ |
+| `points` | `through` | 書いた点をそのまま | 点を結んだ長さ |
+
+`coordinates: relative` にすると `center`・`through` を origin からのベクトルで書けます（既定 `absolute`）。
+
+```json
+{ "name": "around", "origin": "200 0 230", "show_path_trace": false,
+  "curve": { "type": "arc", "center": "0 0 230", "axis": "0 0 1", "angle": 180, "number": 37 } }
+```
+
+- 提案のときに `poker_cui --schema` で POKER が曲線に対応しているか確かめ、古い POKER（2.3.4 まで）なら止めます。
+- `poker_updateDetector` で `grid` を書くと `curve` は外れ、`curve` を書くと `grid` は外れます。`curve: null` で外すと点検出器になります。
+- `poker_getDoseMap` は、曲線の検出器では `grid` が `[i]`、`points` に `i`・座標・横軸の値（`angle` か `length`）、
+  `curve` に種類と横軸の種類・単位（`axis`・`axis_unit`）を返します。
 
 #### **poker_getDoseMap の `job_id` 引数**
 

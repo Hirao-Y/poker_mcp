@@ -1,6 +1,6 @@
 {
   "name": "poker-mcp",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "description": "YAML-based input file management tool for radiation shielding calculation code POKER with MCP support - Enhanced with collision detection, daughter nuclide auto-completion, and environment variable support",
   "main": "src/mcp_server_stdio_v4.js",
   "type": "module",
@@ -26,6 +26,7 @@
     "test:schema": "node tests/schema-dose.test.mjs",
     "test:equil": "node tests/equil.test.mjs",
     "test:transform": "node tests/transform-ops.test.mjs",
+    "test:curve": "node tests/detector-curve.test.mjs",
     "test:neutron": "node tests/neutron-source.test.mjs && node tests/neutron-correction.test.mjs && node tests/particle-check.test.mjs",
     "prepublishOnly": "npm run check:manifest && node tests/particle-check.test.mjs"
   },

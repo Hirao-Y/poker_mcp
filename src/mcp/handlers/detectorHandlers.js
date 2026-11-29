@@ -1,14 +1,61 @@
 // mcp/handlers/detectorHandlers.js
 import { ValidationError } from '../../utils/errors.js';
+import { PokerMcpError } from '../../utils/mcpErrors.js';
 import { logger } from '../../utils/logger.js';
+import { runSchema } from './schemaHandlers.js';
 
-export function createDetectorHandlers(taskManager) {
+// v1.19.0: 曲線の検出器（detector の curve、POKER 2.3.5 以降）に、計算に使う poker_cui が対応しているか。
+//   poker_cui --schema の入力スキーマの $defs.detector.properties.curve で確かめる。古い POKER では
+//   計算の段階で「知らない項目 curve」として止まり、原因が分かりにくいため、提案の時点で止める。
+//   poker_cui を呼べず確かめられないときは止めない（YAML の編集だけなら POKER は要らない）。
+let curveSupported = false;   // 対応を確かめられた結果だけを覚える
+export async function checkCurveSupport(run = runSchema) {
+  if (curveSupported) return { supported: true };
+  let schema;
+  try {
+    schema = JSON.parse(await run('input'));
+  } catch (e) {
+    logger.warn('poker_cui --schema で曲線の検出器への対応を確かめられませんでした', { error: e.message });
+    return { supported: null, reason: e.message };
+  }
+  const id = String(schema.$id || '');
+  const m = id.match(/poker-input-?([\d.]+)\.schema/);
+  const version = m ? m[1] : ((schema['x-poker'] && schema['x-poker'].generator) || '不明');
+  const det = (schema.$defs && schema.$defs.detector) || (schema.properties && schema.properties.detector && schema.properties.detector.items);
+  const supported = !!(det && det.properties && det.properties.curve);
+  if (supported) curveSupported = true;
+  return { supported, version };
+}
+
+// curve（JSON の文字列で渡されたときも）を取り出す
+function curveArg(v) {
+  if (typeof v === 'string') {
+    try { return JSON.parse(v); } catch (e) { throw new ValidationError('curve は JSON のオブジェクトで指定してください', 'curve', v); }
+  }
+  return v;
+}
+
+async function requireCurveSupport(run) {
+  const c = await checkCurveSupport(run);
+  if (c.supported === false) {
+    throw PokerMcpError.validationError(
+      `この POKER（版 ${c.version}）は曲線の検出器（curve）に対応していません。POKER 2.3.5 以降が必要です。` +
+      'POKER を更新するか、grid（直線）で指定してください。',
+      'curve', null);
+  }
+  return c.supported === null
+    ? 'poker_cui を呼べなかったため、POKER が曲線の検出器（curve）に対応しているか確かめていません（POKER 2.3.5 以降が必要です）。'
+    : null;
+}
+
+export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
   return {
     // 検出器提案
     async proposeDetector(args) {
       try {
         const { name, origin, show_path_trace, transform = null } = args;
         let grid = args.grid; // デフォルト値なしで取得
+        const curve = curveArg(args.curve);   // v1.19.0
         
         // gridパラメータの文字列→配列変換
         if (typeof grid === 'string') {
@@ -18,6 +65,8 @@ export function createDetectorHandlers(taskManager) {
             grid = undefined;
           }
         }
+        // v1.19.0: 曲線のときは POKER の対応を確かめる
+        const curveNote = (curve !== undefined && curve !== null) ? await requireCurveSupport(schemaRunner) : null;
         
         // show_path_traceの型変換（文字列から真偽値へ）
         const pathTrace = typeof show_path_trace === 'string' 
@@ -38,7 +87,7 @@ export function createDetectorHandlers(taskManager) {
         });
         
         // DetectorValidator統合のため、TaskManagerの包括的検証を利用
-        const result = await taskManager.proposeDetector(name, origin, pathTrace, { grid, transform });
+        const result = await taskManager.proposeDetector(name, origin, pathTrace, { grid, curve, transform });
         
         // 検出器の分析情報を追加取得
         const detectorData = {
@@ -46,6 +95,7 @@ export function createDetectorHandlers(taskManager) {
           origin,
           show_path_trace: pathTrace,
           ...(grid !== undefined && { grid }),
+          ...(curve !== undefined && curve !== null && { curve }),
           ...(transform && { transform })
         };
         const analysisResult = taskManager.analyzeDetectorStructure(detectorData);
@@ -66,9 +116,11 @@ export function createDetectorHandlers(taskManager) {
             complexity: analysisResult.complexity,
             origin,
             gridDimensions: grid ? grid.length : 0,
+            ...(analysisResult.curve ? { curve: analysisResult.curve } : {}),   // v1.19.0: 種類・点の数・横軸（angle か length）
             hasTransform: !!transform,
             pathTrace: show_path_trace
           },
+          ...(curveNote ? { note: curveNote } : {}),
           analysis: {
             isOptimal: analysisResult.isOptimal,
             suggestions: analysisResult.suggestions,
@@ -101,6 +153,11 @@ export function createDetectorHandlers(taskManager) {
     async updateDetector(args) {
       try {
         const { name, ...updates } = args;
+        let curveNote = null;
+        if (updates.curve !== undefined) {   // v1.19.0
+          updates.curve = curveArg(updates.curve);
+          if (updates.curve !== null) curveNote = await requireCurveSupport(schemaRunner);
+        }
         
         logger.info('検出器更新開始', { name, updates });
         
@@ -110,6 +167,9 @@ export function createDetectorHandlers(taskManager) {
         // 更新後の分析情報
         const existingDetector = taskManager.findDetectorByName(name);
         const updatedDetectorData = { ...existingDetector, ...updates };
+        // v1.19.0: grid と curve はどちらか一方（TaskManager.updateDetector と同じ）
+        if (updates.curve !== undefined && updates.curve !== null) delete updatedDetectorData.grid;
+        if ((Array.isArray(updates.grid) && updates.grid.length > 0) || updates.curve === null) delete updatedDetectorData.curve;
         const analysisResult = taskManager.analyzeDetectorStructure(updatedDetectorData);
         
         logger.info('検出器更新完了', { 
@@ -126,9 +186,11 @@ export function createDetectorHandlers(taskManager) {
             analysisAfterUpdate: {
               complexity: analysisResult.complexity,
               dimension: analysisResult.dimension,
+              ...(analysisResult.curve ? { curve: analysisResult.curve } : {}),
               isOptimal: analysisResult.isOptimal
             }
-          }
+          },
+          ...(curveNote ? { note: curveNote } : {})
         };
         
       } catch (error) {

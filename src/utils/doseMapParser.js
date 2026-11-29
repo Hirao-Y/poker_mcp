@@ -9,6 +9,14 @@
 //   行は評価点で、索引は i + j*number_i + k*number_i*number_j（j,k は 0 始まり）。
 //   POKER_CUI --schema --kind=dose の x-poker-data-layout に同じ説明がある。
 //
+// 【曲線の検出器（v1.19.0、POKER 2.3.5 の .dose format_version 1.1）】
+//   information.detector の曲線の検出器は edge_i の代わりに
+//     curve : arc  37            （種類と点の数）
+//     axis  : angle  degree      （グラフの横軸：円弧は angle、ほかは length。とその単位）
+//     points:                    （点ごとに x y z と横軸の値。行の順と同じ）
+//       - 1.3000e+02  0.0000e+00  2.3000e+02  0.0000e+00
+//   を持つ。行は点 i が [i] 行目（1 次元の検出器と同じ）。
+//
 // 【列数を information から読む理由】
 //   以前は dose 3 種・ray 4 種を決め打ちし、TOTAL 線源のブロックを「12 列」で
 //   見分けていた。線量種別はライブラリ設定で増えるため（E(PA) や空気カーマ）、
@@ -113,11 +121,12 @@ function readInformation(lines) {
   const sources = [];
   let cur = null;
   for (const l of head) {
+    if (/^\s+detector\s*:/.test(l)) break;   // v1.19.0: 線源は detector の節の前まで（英語の表示では検出器の種類に「検出器」の字がない）
     const m = l.match(/^\s+name\s*:\s*(.+?)\s*$/);
     if (m && !/検出器|detector/i.test(l)) { cur = { name: m[1], energies: 0 }; sources.push(cur); continue; }
     if (cur && /^\s+energy\[\d+\]\s*:/.test(l)) cur.energies++;
   }
-  return { nDose, nRay, sources, doseLabels };
+  return { nDose, nRay, sources, doseLabels, headEnd: end };
 }
 
 /**
@@ -167,37 +176,53 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
   const E = (totalSrc && totalSrc.energies) ? totalSrc.energies : 1;
   const nCols = nDose * nRay * E;
 
-  // 1) 検出器メタデータ（name : X - N次元検出器 / origin / edge_i.. ）
+  // 1) 検出器メタデータ（name : X - N次元検出器 / origin / edge_i.. 、曲線は curve / axis / points）
+  //    v1.19.0: 種類の文字（表示の言語で変わる）は見ない。detector の節の中の「name : 名前  - 種類」の行で探す
   let meta = null;
-  for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/name\s*:\s*(\S+)\s*-\s*([^\s]+?)検出器/);
+  const detHead = lines.findIndex((l, i) => i < info.headEnd && /^\s+detector\s*:/.test(l));
+  for (let i = Math.max(0, detHead); i < info.headEnd; i++) {
+    const m = lines[i].match(/^\s+name\s*:\s*(\S+)\s+-\s*(.*?)\s*$/);
     if (m && m[1] === detectorName) {
       const origin = nums(lines[i + 1] || '').slice(0, 3);
       const edges = [];
-      for (let k = i + 2; k < lines.length; k++) {
-        if (/edge_[ijk]\s*:/.test(lines[k])) {
+      let curve = null;
+      for (let k = i + 2; k < info.headEnd; k++) {
+        let c;
+        if (/^\s+edge_[ijk]\s*:/.test(lines[k])) {
           const v = nums(lines[k]);
           edges.push({ vec: v.slice(0, 3), num: v[v.length - 1] });
+        } else if ((c = lines[k].match(/^\s+curve\s*:\s*(\S+)\s+(\d+)\s*$/))) {
+          curve = { type: c[1], n: Number(c[2]), axis: null, unit: null, points: [] };
+        } else if (curve && (c = lines[k].match(/^\s+axis\s*:\s*(\S+)\s+(\S+)\s*$/))) {
+          curve.axis = c[1]; curve.unit = c[2];
+        } else if (curve && /^\s+points\s*:\s*$/.test(lines[k])) {
+          continue;
+        } else if (curve && /^\s+-\s/.test(lines[k])) {
+          curve.points.push(nums(lines[k]).slice(0, 4));
         } else break;
       }
-      meta = { origin, edges, dimWord: m[2] };
+      meta = { origin, edges, curve, dimWord: m[2] };
       break;
     }
   }
   if (!meta) { logger.warn('getDoseMap: 検出器メタ未検出', { detectorName }); return null; }
-  if (meta.edges.length === 0) {
+  if (meta.curve && meta.curve.points.length !== meta.curve.n) {
+    logger.warn('getDoseMap: 曲線の点の数が合わない', { detectorName, n: meta.curve.n, points: meta.curve.points.length });
+    return null;
+  }
+  if (meta.edges.length === 0 && !meta.curve) {
     return { detector: detectorName, dimensionality: 0,
       note: '点検出器のためマップはありません（executeCalculation の result_total を参照）' };
   }
 
-  const dims = meta.edges.map(e => e.num);
+  const dims = meta.curve ? [meta.curve.n] : meta.edges.map(e => e.num);
   const ni = dims[0], nj = dims[1] || 1, nk = dims[2] || 1;
   const nTotal = ni * nj * nk;
 
   // 2) TOTAL線源の集計ブロックを後方から探す。
   //    線源ごとのブロックは energy_bin が多いぶん列数が大きいので、列数で見分ける。
   const esc = detectorName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const headerRe = new RegExp('検出器[：:]\\s*' + esc + '(?:\\s|\\(|$)');
+  const headerRe = new RegExp('(?:検出器|detector\\s*)[：:]\\s*' + esc + '(?:\\s|\\(|$)');   // v1.19.0: 英語の表示（detector :）も
   const headerIdxs = [];
   for (let i = 0; i < lines.length; i++)
     if (lines[i].trimStart().startsWith('#') && headerRe.test(lines[i])) headerIdxs.push(i);
@@ -222,6 +247,30 @@ export function parseDoseMap(dosePath, detectorName, opts = {}) {
 
   // 列 = (dose, ray, energy) の入れ子。energy は TOTAL（最後の bin）を取る。
   const col = doseIdx * nRay * E + rayIdx * E + (E - 1);
+
+  // v1.19.0: 曲線の検出器。座標は points、横軸の値（angle か length）も返す。grid は 1 次元と同じ [i]
+  if (meta.curve) {
+    const cv = meta.curve;
+    const key = cv.axis === 'angle' ? 'angle' : 'length';
+    const points = [];
+    let min = Infinity, max = -Infinity, maxAt = null;
+    for (let i = 0; i < cv.n; i++) {
+      const [x, y, z, a] = cv.points[i];
+      const value = rows[i][col];
+      if (value < min) min = value;
+      if (value > max) { max = value; maxAt = { i, x, y, z, [key]: a }; }
+      points.push({ i, x, y, z, [key]: a, value });
+    }
+    return {
+      detector: detectorName, dimensionality: 1,
+      curve: { type: cv.type, axis: cv.axis, axis_unit: cv.unit },
+      dims: { i: cv.n },
+      dose_type: doseType, dose_display: doses[doseIdx].display, ray,
+      unit: doses[doseIdx].unit || (doseType === 'DskinM(AP)' ? 'µGy/h' : 'µSv/h'),
+      available_dose_types: available,
+      total_points: cv.n, min, max, max_at: maxAt, grid: points.map(p => p.value), points
+    };
+  }
   const sp = meta.edges.map(e => e.num > 1 ? e.vec.map(v => v / (e.num - 1)) : [0, 0, 0]);
   const points = [];
   let min = Infinity, max = -Infinity, maxAt = null;

@@ -35,7 +35,8 @@ export class TaskManager {
       
       return {
         name: validation.name,
-        dimension: validation.gridAnalysis ? validation.gridAnalysis.dimension : 0,
+        dimension: validation.gridAnalysis ? validation.gridAnalysis.dimension : (validation.curveAnalysis ? 1 : 0),   // v1.19.0: 曲線は 1
+        ...(validation.curveAnalysis ? { curve: { type: validation.curveAnalysis.type, points: validation.curveAnalysis.points, axis: validation.curveAnalysis.axis } } : {}),
         complexity: validation.complexity,
         type: validation.type,
         isOptimal: optimization.isOptimal,
@@ -403,6 +404,7 @@ export class TaskManager {
     for (const det of (data.detector || [])) {
       let n = 1;
       for (const g of (det.grid || [])) n *= (g.number || 1);
+      if (det.curve) n = DetectorValidator.curvePointCount(det.curve);   // v1.19.0: 曲線の検出器の点の数
       detMax = Math.max(detMax, n);
     }
     // 下限を設ける理由:
@@ -980,6 +982,20 @@ export class TaskManager {
     } else if ('grid' in normalized && (!normalized.grid || normalized.grid.length === 0)) {
       // 空配列または空の場合はgridプロパティ自体を削除
       delete normalized.grid;
+    }
+
+    // v1.19.0（POKER 2.3.5）: 曲線の検出器。座標を整え、YAML に書く順をそろえる（null は「外す」のまま渡す）
+    if (normalized.curve && typeof normalized.curve === 'object') {
+      const c = normalized.curve;
+      const out = { type: c.type };
+      if (c.coordinates !== undefined) out.coordinates = c.coordinates;
+      if (c.center !== undefined) out.center = this.normalizeCoordinates(c.center);
+      if (c.axis !== undefined) out.axis = this.normalizeCoordinates(c.axis);
+      if (c.angle !== undefined) out.angle = Number(c.angle);
+      if (Array.isArray(c.through)) out.through = c.through.map(t => this.normalizeCoordinates(t));
+      if (Array.isArray(c.number)) out.number = c.number.map(Number);
+      else if (c.number !== undefined) out.number = Number(c.number);
+      normalized.curve = out;
     }
     
     // show_path_traceは必須パラメータのため、デフォルト値設定を削除
@@ -2070,7 +2086,7 @@ export class TaskManager {
   // Detector操作
   async proposeDetector(name, origin, show_path_trace = false, options = {}) {
     try {
-      const { grid, transform } = options;
+      const { grid, curve, transform } = options;   // v1.19.0: curve（曲線の検出器、POKER 2.3.5 以降）
       
       // 基本パラメータの構築
       const detectorData = {
@@ -2081,6 +2097,7 @@ export class TaskManager {
       
       // 明示的に指定された場合のみプロパティを追加
       if (grid !== undefined) detectorData.grid = grid;
+      if (curve !== undefined && curve !== null) detectorData.curve = curve;
       if (transform) detectorData.transform = transform;
       
       // DetectorValidatorによる包括的検証
@@ -2125,7 +2142,8 @@ export class TaskManager {
       const complexityInfo = validationResult.complexity > 1 ? 
         ` (複雑度: ${validationResult.complexity})` : '';
       const dimensionInfo = validationResult.gridAnalysis ? 
-        ` ${validationResult.gridAnalysis.dimension}D` : ' Point';
+        ` ${validationResult.gridAnalysis.dimension}D` :
+        (validationResult.curveAnalysis ? ` 1D 曲線（${validationResult.curveAnalysis.type}、${validationResult.curveAnalysis.points} 点）` : ' Point');
       
       return `提案: 検出器 ${name}${dimensionInfo}${complexityInfo} を追加`;
       
@@ -2147,6 +2165,14 @@ export class TaskManager {
 
       // 更新データの構築
       const updatedDetectorData = { ...existingDetector, ...updates, name };
+      // v1.19.0: grid と curve はどちらか一方。curve を書けば grid を、grid を書けば curve を外す（null で外す）
+      const curveGiven = updates.curve !== undefined;
+      const gridGiven = Array.isArray(updates.grid) && updates.grid.length > 0;
+      if (curveGiven && updates.curve !== null && gridGiven) {
+        throw new ValidationError('grid と curve は同時に指定できません', 'curve', updates.curve);
+      }
+      if (curveGiven && updates.curve !== null) delete updatedDetectorData.grid;
+      if (gridGiven || updates.curve === null) delete updatedDetectorData.curve;
       
       // DetectorValidatorによる更新後データの検証
       const validationResult = DetectorValidator.validateCompleteDetectorStructure(
@@ -2173,6 +2199,8 @@ export class TaskManager {
       
       // データ正規化
       const normalizedUpdates = this.normalizeDetectorData(updates);
+      if (curveGiven && updates.curve !== null && existingDetector.grid) normalizedUpdates.grid = null;   // v1.19.0: grid を外す
+      if (gridGiven && existingDetector.curve) normalizedUpdates.curve = null;                          // v1.19.0: curve を外す
       
       // nameフィールドは削除（名前変更不可）
       delete normalizedUpdates.name;

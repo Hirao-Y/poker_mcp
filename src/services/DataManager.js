@@ -602,6 +602,11 @@ export class SafeDataManager {
           if (data.grid && Array.isArray(data.grid) && data.grid.length > 0) {
             detectorObject.grid = data.grid;
           }
+
+          // v1.19.0（POKER 2.3.5）: 曲線の検出器（grid の代わり）
+          if (data.curve && typeof data.curve === 'object') {
+            detectorObject.curve = data.curve;
+          }
           
           // transformが指定されている場合は追加
           if (data.transform) {
@@ -624,9 +629,13 @@ export class SafeDataManager {
                   // gridの特別処理：空配列や空の場合は削除
                   if (Array.isArray(data[key]) && data[key].length > 0) {
                     detector[key] = data[key];
+                    delete detector.curve;   // v1.19.0: grid と curve はどちらか一方
                   } else {
                     delete detector[key];
                   }
+                } else if (key === 'curve') {
+                  detector.curve = data.curve;   // v1.19.0（POKER 2.3.5）: 曲線の検出器
+                  delete detector.grid;
                 } else {
                   detector[key] = data[key];
                 }

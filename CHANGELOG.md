@@ -1,5 +1,20 @@
 # CHANGELOG - Poker MCP Server
 
+## [1.19.0] - 2026-11-29（未公開）
+
+POKER 2.3.5 の曲線の検出器に合わせた版。
+
+### 検出器（poker_proposeDetector・poker_updateDetector・poker_getDoseMap）
+
+- 曲線の 1 次元検出器 `curve` を書ける（POKER 2.3.5 以降）。`type` は `arc`（円弧）・`polyline`（折れ線）・`spline`（滑らかな曲線）・`points`（点の並び）。`coordinates` は `absolute`（既定）か `relative`（origin からのベクトル）。
+- 検証は POKER と同じ決まり（点の数 2〜1000、円弧の半径 0・軸 0・角度 0 や 1 回転を超える角度、続く点が同じ位置、折れ線の区間ごとの点の数の並びの長さ、種類ごとに書ける項目）。`grid` と `curve` は同時に書けない。
+- 提案・更新で `curve` を書くときは `poker_cui --schema` の `$defs.detector.properties.curve` で POKER が 2.3.5 以降か確かめ、古ければ止める。
+- `poker_updateDetector`：`grid` を書くと `curve` を外し、`curve` を書くと `grid` を外す。`curve: null` で外す。
+- `poker_getDoseMap`：曲線の検出器の `.dose`（format_version 1.1 の `curve`・`axis`・`points`）を読み、`points` に座標と横軸の値（`angle` か `length`）、`curve` に種類と横軸を返す。
+- `poker_getDoseMap`：英語の表示の `.dose`（「detector :」「source :」、検出器の種類が英語）も読めるようにした（前は日本語の表示だけ）。
+- 間引きの見積もり（thinnedindices の detectorgrid）に曲線の点の数を入れた。
+- 試験 `tests/detector-curve.test.mjs`（`npm run test:curve`）。
+
 ## [1.18.0] - 2026-11-29
 
 POKER 2.3.5 に合わせた版。

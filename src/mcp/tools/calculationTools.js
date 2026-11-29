@@ -2,11 +2,11 @@
 export const calculationTools = [
   {
     name: 'poker_getDoseMap',
-    description: 'グリッド（線/面/体積 = 1D/2D/3D）検出器の全評価点の線量を .dose ファイルから取得し、線量マップとして返します（grid: 1D→[i], 2D→[j][i], 3D→[k][j][i]、points に i/j/k と座標）。サマリーはグリッドを間引く（一部省略）ため、完全なマップはこのツールで取得します。',
+    description: 'グリッド（線/面/体積 = 1D/2D/3D）検出器の全評価点の線量を .dose ファイルから取得し、線量マップとして返します（grid: 1D→[i], 2D→[j][i], 3D→[k][j][i]、points に i/j/k と座標）。サマリーはグリッドを間引く（一部省略）ため、完全なマップはこのツールで取得します。曲線の検出器（curve、POKER 2.3.5 以降）は grid が [i]、points に i と座標と横軸の値（円弧は angle、ほかは曲線に沿った length）、curve に種類と横軸の種類・単位を返します。',
     inputSchema: {
       type: 'object',
       properties: {
-        detector_name: { type: 'string', description: 'グリッド検出器名' },
+        detector_name: { type: 'string', description: 'グリッド検出器名（曲線の検出器も可）' },
         yaml_file: { type: 'string', description: '入力YAMLファイル名（.dose はこの名前に .dose を付したもの）。省略時は poker.yaml。' },
         dose_type: { type: 'string', description: '線量種別。executeCalculation の dose_columns の name（POKER の lib/lib_setting.dat の summary_name。例: E(AP)、H*(10)、Kair、DskinM(AP)）。出力される線量の種類と並びは lib_setting.dat の設定で決まり、無い種類を指定すると使える種類の一覧を返す。省略時は E(AP)（無ければ最初の線量）' },
         ray: { type: 'string', enum: ['g1', 'n', 'g12', 'TOTAL'], description: '線種（既定 TOTAL）' }
