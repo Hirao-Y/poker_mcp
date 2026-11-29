@@ -1,4 +1,4 @@
-﻿# Poker MCP Server - 放射線遮蔽計算支援ツール v1.18.0
+﻿# Poker MCP Server - 放射線遮蔽計算支援ツール v1.19.0
 
 **Claude対応** 放射線遮蔽計算用YAML入力ファイル管理ツール（45 ツール。非同期ジョブ有効時は 48）
 
@@ -390,6 +390,10 @@ obtained separately and licensed separately. FreeCAD も別途入手が必要で
 ## 🔄 更新履歴
 
 詳細は [CHANGELOG.md](../CHANGELOG.md) を参照してください。
+
+### v1.19.0
+- 検出器（poker_proposeDetector・poker_updateDetector・poker_getDoseMap）：曲線の検出器 curve（arc・polyline・spline・points）、曲線を押し出した面 extrude、計算する材料 only_in を書ける（POKER 2.3.5 以降。書くときは POKER の版を確かめる）
+- poker_getDoseMap：曲線・押し出した面の .dose、only_in で除いた点（値は null）、英語の表示の .dose を読める
 
 ### v1.18.0
 - 中性子の補正（poker_setNeutronCorrection・poker_getNeutronCorrection）：壁の中の点の補正 E（use_enclosure_correction、POKER 2.3.5）を指定できる。E は指定したときか、すでに書いてあるときだけ書き、書くときは POKER が 2.3.5 以降か確かめる
