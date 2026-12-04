@@ -503,7 +503,7 @@ class PokerMCPAutomation:
         self.yaml_file = self.tasks_dir / 'poker.yaml'
         self.body_types = ["SPH", "RCC", "RPP", "BOX", "CMB", 
                           "TOR", "ELL", "REC", "TRC", "WED"]
-        self.unit_keys = ["length", "angle", "density", "radioactivity"]
+        self.unit_keys = ["length", "angle", "density"]   # 必須（v1.20.0）。radioactivity・energy・emission は使うときだけ
         
     def execute_mcp_command(self, method: str, params: Dict) -> Dict:
         """npx poker-mcp 経由でMCPメソッドを実行（実装例）"""

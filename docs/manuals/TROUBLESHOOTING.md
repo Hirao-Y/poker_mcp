@@ -48,14 +48,26 @@
 | エラーメッセージ | 原因 | 対処法 |
 |------------------|------|--------|
 | この POKER（版 2.2.x）は中性子線源（particle: neutron）に対応していません。POKER 2.3.0 以降が必要です | PATH 上の poker_cui が古い | POKER 2.3.0 以降を入れ、PATH と POKER_INSTALL_PATH をその版に向けてサーバを再起動。光子の計算なら `poker_setParticle(particle="photon")` |
-| emission [n/s] は中性子の線源です。先に poker_setParticle で particle: neutron にしてください | 光子の入力で `emission` を使った | 中性子なら先に setParticle。光子なら `radioactivity` [Bq] で書く |
+| 光子の核種は radioactivity で書きます（emission は使えません）… | 光子の入力で核種に `emission` を書いた（v1.20.0。エネルギ線・群の `emission` は光子の放出率 [1/s] として使える） | 中性子なら先に setParticle。光子の核種なら `radioactivity` で書く |
 | particle: neutron のデッキでは inventory を emission [n/s] で書きます（radioactivity は使えません） | 中性子の入力で `radioactivity` を使った | `emission` [n/s] で書く |
 | この POKER（版 2.3.0）は中性子の有限媒質補正の設定（neutron_correction）に対応していません。POKER 2.3.2 以降が必要です | PATH 上の poker_cui が 2.3.2 より古い（v1.15.0） | POKER 2.3.2 以降を入れ、PATH と POKER_INSTALL_PATH をその版に向けてサーバを再起動。2.3.0 には補正が無いので、設定しないまま計算すると補正なしの値になる |
 | neutron_correction は中性子のデッキ（particle: neutron）だけに書けます | 光子の入力で補正を設定しようとした | 中性子の計算なら先に `poker_setParticle(particle="neutron")` |
 | use_finite_medium_correction（F）は use_geometry_correction（G）と一緒のときだけ使えます | G false・F true を指定した | F を使うなら G も true。補正をすべて切るなら G・F とも false |
-| emission（中性子）と radioactivity（光子）の行が混ざっています | 1 つの線源に両方の書き方がある | どちらかにそろえる（光子と中性子は 1 つの入力に混ぜられない） |
+| 1 つの項目に radioactivity と emission の両方は書けません | 1 つの項目に両方を書いた（v1.20.0） | どちらか一方にする。光子では項目ごとに放射能と放出率を選べる（線源の中で混ぜるのはよい） |
+| 中性子の線源では、核種と、エネルギ線・群スペクトルを 1 つの線源に混ぜられません | 中性子の 1 つの線源に核種とエネルギ線・群を書いた（v1.20.0） | 線源を分ける |
+| 中性子の線源には核種を 1 つだけ書けます | 中性子の 1 つの線源に核種を 2 つ以上書いた（v1.20.0） | 核種ごとに線源を分ける |
 | 中性子の材料・核種・密度のエラー（計算時に POKER が出す） | 中性子の目録に無い材料・核種、または密度が目録と 1% 以上違う | `poker_getSchema` の `properties.particle` の `x-poker-neutron-materials` / `x-poker-neutron-nuclides` を確認 |
 | getDoseMap: dose_type '…' はこの計算の .dose にありません | 出力される線量は POKER の `lib/lib_setting.dat` の設定で決まり、その種類が出力されていない | 応答の `available_dose_types` から選ぶ。別の線量が必要なら lib_setting.dat を編集して計算し直す |
+
+### ☢️ 単位・放出率・群スペクトル（v1.20.0、POKER 2.3.6）
+
+| エラーメッセージ | 原因 | 対処法 |
+|------------------|------|--------|
+| この POKER（版 2.3.5）は 光子の放出率（emission）／群スペクトル（group_bounds）／unit の energy・emission に対応していません。POKER 2.3.6 以降が必要です | PATH 上の poker_cui が 2.3.6 より古い | POKER 2.3.6 以降を入れ、PATH と POKER_INSTALL_PATH をその版に向けてサーバを再起動。古い POKER のままなら放射能（radioactivity）とエネルギ線で書く |
+| unit.radioactivity is required because an inventory item gives radioactivity | 放射能（`radioactivity`）を書いた線源があるのに、単位に `radioactivity` が無い（`poker_getUnit` の `integrity` が `radioactivity-missing`） | `poker_updateUnit(radioactivity="Bq")` などで書く |
+| Missing required unit keys: … | 単位の必須キーが無い | v1.20.0 から必須は length・angle・density の 3 つ（radioactivity は使うときだけ） |
+
+summary の警告 `SOURCE_ENERGY_OUT_OF_RANGE` は、エネルギ線・群スペクトルの一部が 0.01〜30 MeV の外にあり、その分を計算に入れていないことを示します。
 
 summary の警告 `NEUTRON_MULTILAYER` は、2 種類以上の遮蔽材（空気・VOID を除く）を通る経路があり、中性子の計算の適用範囲外であることを示します。計算結果は出ますが、多層の経路から来る線量の割合（評価点ごと）を確かめ、大きい場合は別の手段（モンテカルロ計算など）で確認してください。
 

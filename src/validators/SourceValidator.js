@@ -63,7 +63,7 @@ export class SourceValidator {
   /**
    * Source基本情報の検証
    */
-  static validateSourceBasics(sourceData) {
+  static validateSourceBasics(sourceData, unit = null) {
     const { name, type, inventory } = sourceData;
     
     // 基本フィールドの検証
@@ -78,7 +78,7 @@ export class SourceValidator {
     }
     
     // インベントリの検証
-    NuclideValidator.validateInventory(inventory);
+    NuclideValidator.validateInventory(inventory, unit); // [2.3.6] unit（放射能の範囲を Bq で見る）
     
     return true;
   }
@@ -424,11 +424,11 @@ export class SourceValidator {
   /**
    * Source構造全体の包括的検証
    */
-  static validateCompleteSourceStructure(sourceData) {
+  static validateCompleteSourceStructure(sourceData, unit = null) {
     const { name, type, position, geometry, division, inventory, cutoff_rate } = sourceData;
     
     // 基本情報の検証
-    this.validateSourceBasics(sourceData);
+    this.validateSourceBasics(sourceData, unit);
     
     // タイプ別の詳細検証
     if (type === 'POINT') {

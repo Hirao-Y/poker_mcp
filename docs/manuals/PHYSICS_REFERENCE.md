@@ -373,11 +373,13 @@ depth_vector: "x y z"  # 奥行きベクトル [長さ単位]
 ### **Unit操作の物理的意味**
 
 #### **1. proposeUnit - 単位系定義**
-4つの基本物理量の単位を定義：
+物理量の単位を定義（必須は length・angle・density。v1.20.0）：
 - **length**: 長さの単位（m, cm, mm）
 - **angle**: 角度の単位（radian, degree）
 - **density**: 密度の単位（g/cm³）
-- **radioactivity**: 放射能の単位（Bq）
+- **radioactivity**: 放射能の単位（Bq, kBq, MBq, GBq, TBq）。放射能を書いた線源があるとき必須
+- **energy**: エネルギの単位（MeV, keV。任意、既定 MeV）
+- **emission**: 放出率の単位（1/s。任意）
 
 #### **2. getUnit - 現在の単位系取得**
 計算に使用中の単位系を確認

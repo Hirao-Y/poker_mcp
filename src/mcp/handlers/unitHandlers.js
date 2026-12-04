@@ -1,8 +1,9 @@
 // mcp/handlers/unitHandlers.js
 import { ValidationError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
+import { unitNeeds236, requirePoker236 } from './pokerVersionCheck.js';
 
-export function createUnitHandlers(taskManager) {
+export function createUnitHandlers(taskManager, { schemaRunner } = {}) {
   // ヘルパー関数をローカルスコープで定義
   function generateUnitUsageStats(integrityResult) {
     const stats = {
@@ -11,7 +12,9 @@ export function createUnitHandlers(taskManager) {
         length: 0,
         angle: 0,
         density: 0,
-        radioactivity: 0
+        radioactivity: 0,
+        energy: 0,
+        emission: 0
       },
       contextTypes: {
         coordinates: 0,
@@ -99,27 +102,25 @@ export function createUnitHandlers(taskManager) {
     // 単位設定提案（4キー完全性保証）
     async proposeUnit(args) {
       try {
-        const { length, angle, density, radioactivity } = args;
+        const { length, angle, density, radioactivity, energy, emission } = args;
         
-        logger.info('4キー完全単位設定提案開始', { length, angle, density, radioactivity });
+        logger.info('単位設定提案開始', { length, angle, density, radioactivity, energy, emission });
         
-        // TaskManagerの4キー完全性保証機能を利用
-        const result = await taskManager.proposeUnit(length, angle, density, radioactivity);
+        // [変更 2026-12-01 POKER 2.3.6] 必須は length・angle・density。radioactivity・energy・emission は書いたときだけ
+        const note = await requirePoker236(unitNeeds236({ energy, emission }), schemaRunner);   // v1.20.0: energy・emission は POKER 2.3.6 以降
+        const result = await taskManager.proposeUnit(length, angle, density, radioactivity, energy, emission);
+        const unit = { length, angle, density };
+        if (radioactivity !== undefined) unit.radioactivity = radioactivity;
+        if (energy !== undefined) unit.energy = energy;
+        if (emission !== undefined) unit.emission = emission;
         
-        logger.info('4キー完全単位設定提案完了', { 
-          units: { length, angle, density, radioactivity }
-        });
+        logger.info('単位設定提案完了', { units: unit });
         
         return { 
           success: true, 
           message: result,
-          unit: {
-            length,
-            angle,
-            density,
-            radioactivity,
-            integrity: '4-key-complete'
-          }
+          unit: { ...unit, integrity: 'complete' },
+          ...(note ? { note } : {})
         };
         
       } catch (error) {
@@ -158,7 +159,7 @@ export function createUnitHandlers(taskManager) {
         
         return { 
           success: true, 
-          message: '4キー完全単位設定を取得しました',
+          message: '単位設定を取得しました',
           ...result
         };
         
@@ -178,6 +179,7 @@ export function createUnitHandlers(taskManager) {
         logger.info('4キー保持単位更新開始', { updates: args });
         
         // TaskManagerの4キー保持更新機能を利用
+        const note = await requirePoker236(unitNeeds236(args), schemaRunner);   // v1.20.0
         const result = await taskManager.updateUnit(args);
         
         logger.info('4キー保持単位更新完了', { 
@@ -189,8 +191,9 @@ export function createUnitHandlers(taskManager) {
           message: result,
           updated: {
             ...args,
-            integrity: '4-key-preserved'
-          }
+            integrity: 'preserved'
+          },
+          ...(note ? { note } : {})
         };
         
       } catch (error) {
@@ -225,7 +228,7 @@ export function createUnitHandlers(taskManager) {
         const result = await taskManager.validateUnitIntegrity(includeSystemAnalysis, generateReport);
         
         logger.info('単位完全性検証完了', { 
-          fourKeyComplete: result.fourKeyComplete,
+          requiredKeysComplete: result.requiredKeysComplete,
           overallHealth: result.summary.overallHealth
         });
         

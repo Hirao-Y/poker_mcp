@@ -96,15 +96,31 @@
 | **poker_updateDetector** | 検出器パラメータ更新 | 格子分割・曲線・押し出し（`extrude`）・計算する材料（`only_in`）・トレース設定（grid と curve はどちらか一方） |
 | **poker_deleteDetector** | 検出器削除 | 出力データ影響確認 |
 
-### ⚙️ **Unit操作系 (5メソッド) - 4キー完全性保証**
+### ⚙️ **Unit操作系 (5メソッド) - 必須 3 キー（v1.20.0 で変更）**
 
-| **メソッド名** | **機能** | **4キー完全性** |
+| **メソッド名** | **機能** | **キー** |
 |---------------|----------|----------------|
-| **poker_proposeUnit** | 単位系作成（未存在時のみ） | length, angle, density, radioactivity必須 |
-| **poker_getUnit** | 単位系取得（4キー完全） | 常に4キーすべてを返却 |
-| **poker_updateUnit** | 単位系更新（部分更新可能） | 結果は4キー構造維持 |
-| **poker_validateUnitIntegrity** | 単位完全性検証 | 4キー構造・物理整合性・システム分析 |
+| **poker_proposeUnit** | 単位系作成（未存在時のみ） | length, angle, density 必須。radioactivity・energy・emission は書いたときだけ入力に書く |
+| **poker_getUnit** | 単位系取得 | 書いてあるキーと、書いていないキーの既定値（`defaults`）。`integrity` は `complete` か `radioactivity-missing` |
+| **poker_updateUnit** | 単位系更新（部分更新可能） | 書いたキーだけ変える |
+| **poker_validateUnitIntegrity** | 単位完全性検証 | 必須 3 キー（`requiredKeysComplete`）・radioactivity の要否（`radioactivityIssue`）・物理整合性 |
 | **poker_analyzeUnitConversion** | 単位変換分析 | 変換係数計算・物理整合性評価 |
+
+**単位のキー（v1.20.0、POKER 2.3.6 に合わせて変更）**
+
+| キー | 値 | 必須 | 既定 |
+|---|---|---|---|
+| `length` | m, cm, mm | 必須 | — |
+| `angle` | radian, degree | 必須 | — |
+| `density` | g/cm3 | 必須 | — |
+| `radioactivity` | Bq, kBq, MBq, GBq, TBq | 放射能（`radioactivity`）を書いた線源があるとき | Bq |
+| `energy` | MeV, keV | 任意（`energy`・`group_bounds` に効く） | MeV |
+| `emission` | 1/s | 任意 | 1/s |
+
+- v1.19.0 までは length・angle・density・radioactivity の 4 キーが必須で、radioactivity は Bq だけでした。
+- 中性子だけ・放出率（`emission`）だけの入力では `radioactivity` を書かなくてよい。放射能を書いた線源があるのに
+  `radioactivity` が無いと止めます（POKER も同じ）。
+- `energy`・`emission` を書くときは `poker_cui --schema` で POKER が 2.3.6 以降か確かめ、古ければ止めます。
 
 ### 📉 **ThinnedIndices操作系 (3メソッド) - サマリー出力量の制御**
 
@@ -366,8 +382,9 @@ POKER は受け付けます。
 - `neutron` にする前に、計算に使う poker_cui（PATH 上）の `--schema` に `properties.particle` があるかを
   確かめます。古い POKER（2.2.x）なら「POKER 2.3.0 以降が必要」と止めます（`-32007`）。poker_cui を呼べず
   確かめられないときは止めずに、応答に `note` を付けます。
-- 既にある線源の inventory と粒子が食い違う場合（中性子にするのに `radioactivity` の線源がある、など）は
-  止めます。光子と中性子の線源を 1 つの入力に混ぜることはできません。
+- 既にある線源の inventory と粒子が食い違う場合（中性子にするのに `radioactivity` の線源がある、光子にするのに
+  核種に `emission` を書いた線源がある、など）は止めます。光子と中性子の線源を 1 つの入力に混ぜることはできません。
+  光子にするとき、エネルギ線・群に `emission` を書いた線源は光子の放出率として読まれるので、その旨を応答に付けます（v1.20.0）。
 
 **中性子の線源の inventory**（`poker_proposeSource` / `poker_updateSource`）
 
@@ -375,8 +392,10 @@ POKER は受け付けます。
 |---|---|
 | `{ nuclide, emission }` | 核種名と放出率 [n/s]。核種は `Cf252`・`AmBe`（ISO 8529）・`AmBe-Large`（ISO 8529 の大型線源）・`AmBe-Sources4C`・`PuBe`・`Cm244`・`Cm244-Watt` |
 | `{ energy, spectrum, emission }` | エネルギ線 [MeV]。その行の強さは `spectrum`（省略時 1）× `emission` [n/s] |
+| `{ group_bounds, spectrum, emission }` | 群スペクトル（v1.20.0、POKER 2.3.6 以降）。境界 n+1 個・値 n 個 |
 
-- `radioactivity` は使えません（光子だけ）。逆に光子の入力で `emission` を使うと止めます。
+- `radioactivity` は使えません。
+- 1 つの線源で、核種とエネルギ線・群スペクトルは混ぜられません。核種は 1 つだけ（v1.20.0）。エネルギ線と群は混ぜてよい。
 - 中性子の線源では子孫核種の自動補完をしません。
 - 材料は中性子の目録にあるもの（VOID・Air・Water・Polyethylene・Concrete・Soil・Iron・Lead）だけで、
   密度は目録の値と 1% 以内であること。`buildup_factor` は無視されます。
@@ -867,6 +886,29 @@ HTTP 版（`src/mcp_server_http.js`、bin `poker-mcp-http`）は MCP の Streama
 }
 ```
 
+**光子の inventory の書き方**（v1.20.0 で放出率と群スペクトルを追加。POKER 2.3.6 以降）
+
+| 書き方 | 内容 |
+|---|---|
+| `{ nuclide, radioactivity }` | 核種と放射能（unit.radioactivity）。子孫核種を自動で補う |
+| `{ energy, spectrum, radioactivity }` | エネルギ線。`spectrum` は 1 崩壊あたりの光子数 |
+| `{ energy, emission }` | エネルギ線と放出率 [1/s]。`spectrum` は割合（省略時 1） |
+| `{ group_bounds, spectrum, radioactivity }` / `{ group_bounds, spectrum, emission }` | 群スペクトル。境界 n+1 個（昇順）・値 n 個。数の並びか空白区切りの文字列 |
+
+- 1 つの項目に `radioactivity` と `emission` の両方は書けません。核種に `emission` は書けません。
+- 1 つの線源に核種・エネルギ線・群を混ぜて書けます。
+- 群は POKER が 1 桁あたり 50 本のエネルギ線に分けて計算します。0.01〜30 MeV の外は切り捨て、
+  summary に警告 `SOURCE_ENERGY_OUT_OF_RANGE` が付きます。
+- `emission` を書いた光子の項目・`group_bounds` を書くときは `poker_cui --schema` で POKER が 2.3.6 以降か
+  確かめ、古ければ止めます（確かめられないときは `note`）。
+
+```json
+"inventory": [
+  { "energy": 0.662, "emission": 1.0e6 },
+  { "group_bounds": "0.1 0.5 1 2", "spectrum": "1 2 3", "emission": 1.0e6 }
+]
+```
+
 **線源タイプ**:
 | **タイプ** | **用途** | **必須パラメータ** |
 |-----------|----------|------------------|
@@ -1325,7 +1367,7 @@ v1.12.0 までは E(AP)・DskinM(AP)・H*(10) の並びを決め打ちしてい�
 | -32050 | Source | 線源名重複 | 異なる名前で再作成 |
 | -32051 | Source | 核種名無効 | 核種名スペルチェック |
 | -32060 | Detector | 検出器名重複 | 異なる名前で再作成 |
-| -32070 | Unit | 不完全な単位設定 | 4キー完全設定確認 |
+| -32070 | Unit | 不完全な単位設定 | length・angle・density と、放射能を書くなら radioactivity を確認 |
 | -32080 | System | ファイルアクセスエラー | 権限・ディスク容量確認 |
 | -32081 | System | 計算実行エラー | 入力データ整合性確認 |
 | -32082 | System | 環境変数未設定 | POKER_INSTALL_PATH設定確認 |

@@ -1,5 +1,38 @@
 # CHANGELOG - Poker MCP Server
 
+## [1.20.0] - 2026-12-04
+
+POKER 2.3.6 の線源の単位（放射能の単位・エネルギの単位・放出率）、光子の放出率と群スペクトルに合わせた版。
+
+### 単位（poker_proposeUnit・poker_updateUnit・poker_getUnit・poker_validateUnitIntegrity）
+
+- 必須のキーを length・angle・density の 3 つにした（前は radioactivity を含む 4 つ）。`radioactivity` は放射能（`radioactivity`）を書いた線源があるときだけ必須（POKER と同じ）。中性子だけ・放出率だけの入力では書かなくてよい。
+- `radioactivity` に Bq のほか kBq・MBq・GBq・TBq を書ける。`energy`（MeV・keV）・`emission`（1/s）を書ける（任意）。書いたキーだけ入力に書く。
+- `poker_getUnit`：書いていないキーの既定値（`defaults`）を返す。`integrity` は `complete`、放射能を書いた線源があるのに `radioactivity` が無いときは `radioactivity-missing`。
+- `poker_validateUnitIntegrity`：`requiredKeysComplete`（必須 3 キー）と `radioactivityIssue` を返す。
+- 単位の修復で、使っていない `radioactivity` を足さない。MBq・keV などを Bq・MeV に「直さ」ない。
+- 放射能の範囲の検証は unit.radioactivity の接頭語で Bq に換算して行う。子孫核種の応答の放射能に単位を付ける。
+
+### 光子の放出率・群スペクトル（poker_proposeSource・poker_updateSource）
+
+- 光子の inventory に、エネルギ線と放出率（`energy`・`emission`、`spectrum` は割合で省略時 1）と、群スペクトル（`group_bounds` 境界 n+1 個・`spectrum` 値 n 個と、`radioactivity` か `emission`）を書ける。1 つの線源に核種・エネルギ線・群を混ぜて書ける。
+- 中性子の inventory にも群スペクトル（`group_bounds`・`spectrum`・`emission`）を書ける。
+- 1 つの項目に `radioactivity` と `emission` の両方は誤り。光子の核種に `emission` は誤り（前は光子の入力の `emission` をすべて止めていた）。
+- 中性子：1 つの線源で核種とエネルギ線・群を混ぜるのは誤り。核種は 1 つだけ（POKER の線源のダイアログと同じ決まり）。
+- 子孫核種は核種の項目からだけ作る。エネルギ線・群の項目はそのまま保つ。
+- 光子の `emission`・`group_bounds`、単位の `energy`・`emission` を書くときは `poker_cui --schema` で POKER が 2.3.6 以降か確かめ（`$defs.photonInventoryItem.properties.group_bounds`）、古ければ止める。poker_cui を呼べず確かめられないときは止めずに `note` を付ける。
+- 線源のツールのスキーマに `group_bounds`・光子の `emission` と 6 つの書き方（anyOf）を入れた。`radioactivity` は 0 より大きい。
+
+### 粒子（poker_setParticle）
+
+- 粒子の食い違いの検査を書き方で行う：中性子にするとき `radioactivity` の線源があれば止め、光子にするとき核種に `emission` を書いた線源があれば止める。エネルギ線・群に `emission` を書いた線源は光子の放出率として読まれる旨を応答に付ける。
+- 子孫核種の補完・照合は粒子（`effectiveParticle`）で決める（`emission` の有無で中性子と決めていたのをやめた）。
+
+### 試験・文書
+
+- 試験 `tests/unit-source-236.test.mjs`（`npm run test:unit236`）、`tests/poker236-gate.test.mjs`（`npm run test:poker236`）。
+- API_COMPLETE・QUICK_REFERENCE・TROUBLESHOOTING・PHYSICS_REFERENCE・INTEGRATION_GUIDE・RESEARCH_WORKFLOWS の単位（4 キー）と inventory の説明を直した。
+
 ## [1.19.0] - 2026-11-30
 
 POKER 2.3.5 の曲線の検出器（曲線を押し出した面を含む）と、計算する材料（only_in）に合わせた版。

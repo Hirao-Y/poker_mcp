@@ -98,8 +98,10 @@ export async function reconcileInventory(inventory, opts = {}) {
 
   const original = Array.isArray(inventory) ? inventory : [];
   const userEntries = original.filter(e => !isDerived(e));
+  // [2.3.6] 子孫核種は核種の項目だけから（エネルギ線・群スペクトルの項目はそのまま残す）
+  const nuclideEntries = userEntries.filter(e => e && e.nuclide !== undefined);
   const excludedSet = new Set(excluded.map(normalizeNuclide));
-  const userNuclides = new Set(userEntries.map(e => normalizeNuclide(e.nuclide)));
+  const userNuclides = new Set(nuclideEntries.map(e => normalizeNuclide(e.nuclide)));
 
   const added = [];
   const skipped = [];
@@ -113,7 +115,7 @@ export async function reconcileInventory(inventory, opts = {}) {
   await nuclideManager.ensureLoaded();
 
   // 世代ごとに展開。各世代の親から娘を生成し、生成物を次世代の親とする
-  let generation = userEntries.map(e => ({
+  let generation = nuclideEntries.map(e => ({
     nuclide: normalizeNuclide(e.nuclide),
     radioactivity: e.radioactivity
   }));
@@ -196,6 +198,10 @@ function sameInventory(a, b) {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     const x = a[i], y = b[i];
+    if ((x && x.nuclide === undefined) || (y && y.nuclide === undefined)) { // [2.3.6] エネルギ線・群の項目
+      if (JSON.stringify(x) !== JSON.stringify(y)) return false;
+      continue;
+    }
     if (normalizeNuclide(x.nuclide) !== normalizeNuclide(y.nuclide)) return false;
     if (Math.abs((x.radioactivity - y.radioactivity) / (y.radioactivity || 1)) > 1e-12) return false;
     const xf = x[X_META] && x[X_META].derived_from;

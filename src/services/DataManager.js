@@ -756,16 +756,18 @@ export class SafeDataManager {
         throw new DataError('unit セクションは既に存在します', 'UNIT_ALREADY_EXISTS');
       }
       
-      // 4つのキー完全性チェック
+      // 必須キー（length・angle・density）のチェック
       this.validateUnitOperation('proposeUnit', data);
       
-      // Unit セクション作成
+      // Unit セクション作成（[変更 2026-12-01 POKER 2.3.6] radioactivity・energy・emission は書いたときだけ）
       this.data.unit = {
         length: data.length,
         angle: data.angle,
-        density: data.density,
-        radioactivity: data.radioactivity
+        density: data.density
       };
+      for (const key of ['radioactivity', 'energy', 'emission']) {
+        if (data[key] !== undefined && data[key] !== null) this.data.unit[key] = data[key];
+      }
       
       logger.info('unit セクションを作成しました', this.data.unit);
       
@@ -801,8 +803,8 @@ export class SafeDataManager {
   
   validateUnitOperation(action, data) {
     if (action === 'proposeUnit') {
-      // proposeUnitは4キー完全性必須
-      const requiredKeys = ['length', 'angle', 'density', 'radioactivity'];
+      // proposeUnitの必須キー（[変更 2026-12-01 POKER 2.3.6] radioactivity は使うときだけ）
+      const requiredKeys = ['length', 'angle', 'density'];
       for (const key of requiredKeys) {
         if (!data[key]) {
           throw new DataError(`unit ${action}に必須キー ${key} がありません`, 'UNIT_KEY_MISSING');
@@ -820,7 +822,9 @@ export class SafeDataManager {
       length: ['m', 'cm', 'mm'],
       angle: ['radian', 'degree'],
       density: ['g/cm3'],
-      radioactivity: ['Bq']
+      radioactivity: ['Bq', 'kBq', 'MBq', 'GBq', 'TBq'], // [2.3.6] 接頭辞
+      energy: ['MeV', 'keV'],                            // [2.3.6]
+      emission: ['1/s']                                  // [2.3.6]
     };
     
     for (const [key, value] of Object.entries(data)) {
@@ -882,18 +886,25 @@ export class SafeDataManager {
   }
   
   repairIncompleteUnitSection(unitData) {
+    // [変更 2026-12-01 POKER 2.3.6] 補うのは必須の length・angle・density と、inventory に radioactivity を書いた
+    //   項目があるときの radioactivity だけ（中性子のデッキや emission だけのデッキには radioactivity を足さない）。
+    //   kBq〜TBq・keV など 2.3.6 の値を無効として Bq・MeV に書き換えない（書き換えると値の意味が変わる）
+    const usesRadioactivity = Array.isArray(this.data && this.data.source) &&
+      this.data.source.some(s => Array.isArray(s && s.inventory) && s.inventory.some(it => it && it.radioactivity !== undefined));
     const defaultValues = {
       length: 'cm',
       angle: 'radian', 
       density: 'g/cm3',
-      radioactivity: 'Bq'
+      ...(usesRadioactivity ? { radioactivity: 'Bq' } : {})
     };
     
     const validUnits = {
       length: ['m', 'cm', 'mm'],
       angle: ['radian', 'degree'],
       density: ['g/cm3'],
-      radioactivity: ['Bq']
+      radioactivity: ['Bq', 'kBq', 'MBq', 'GBq', 'TBq'], // [2.3.6] 接頭辞
+      energy: ['MeV', 'keV'],                            // [2.3.6]
+      emission: ['1/s']                                  // [2.3.6]
     };
     
     let repaired = false;
@@ -913,7 +924,7 @@ export class SafeDataManager {
     // 無効値の修正
     for (const [key, value] of Object.entries(repairedData)) {
       if (validUnits[key] && !validUnits[key].includes(value)) {
-        const defaultValue = defaultValues[key];
+        const defaultValue = defaultValues[key] || { radioactivity: 'Bq', energy: 'MeV', emission: '1/s' }[key];
         repairedData[key] = defaultValue;
         repaired = true;
         actions.push(`無効値 ${key}:'${value}' をデフォルト値 '${defaultValue}' で置換`);
@@ -1110,8 +1121,8 @@ export class SafeDataManager {
         if (!source.inventory || source.inventory.length === 0) {
           continue;
         }
-        // 中性子線源（emission）には子孫核種が無い（POKER 2.3.0）
-        if (source.inventory.some(it => it && it.emission !== undefined)) {
+        // 中性子線源には子孫核種が無い（POKER 2.3.0）。[変更 2026-12-01 2.3.6] 光子もエネルギ線を emission で書けるので particle で見る
+        if (String((this.data && this.data.particle) || 'photon').toLowerCase() === 'neutron') {
           continue;
         }
 
@@ -1119,7 +1130,8 @@ export class SafeDataManager {
           inventoryCount: source.inventory.length 
         });
 
-        const result = await this.nuclideManager.autoCompleteDaughters(source.inventory);
+        // [2.3.6] 子孫核種は核種の項目だけから（エネルギ線・群スペクトルの項目は除く）
+        const result = await this.nuclideManager.autoCompleteDaughters(source.inventory.filter(it => it && it.nuclide !== undefined));
 
         // 線源ごとの除外設定を尊重する（x_meta.excluded_daughters）
         const excluded = new Set(getExcludedDaughters(source));
@@ -1640,7 +1652,7 @@ export class SafeDataManager {
       }
 
       // 単位セクションの4キー検証
-      const requiredUnitKeys = ['length', 'angle', 'density', 'radioactivity'];
+      const requiredUnitKeys = ['length', 'angle', 'density']; // [変更 2026-12-01 POKER 2.3.6] radioactivity は使うときだけ
       const missingKeys = requiredUnitKeys.filter(key => !this.data.unit[key]);
       if (missingKeys.length > 0) {
         throw new DataError(`単位セクションに不足キー: ${missingKeys.join(', ')}`, 'POST_RESET_VALIDATION');

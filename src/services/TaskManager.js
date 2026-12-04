@@ -225,15 +225,17 @@ export class TaskManager {
    * システム全体でTransform参照の整合性を確認
    */
   // Unit操作 - 4キー完全性保証機能強化版
-  async proposeUnit(length, angle, density, radioactivity) {
+  async proposeUnit(length, angle, density, radioactivity, energy, emission) {
     try {
-      // 4キー完全構造の構築
+      // [変更 2026-12-01 POKER 2.3.6] 必須は length・angle・density。radioactivity・energy・emission は書いたときだけ
       const unitData = {
         length,
         angle, 
-        density,
-        radioactivity
+        density
       };
+      if (radioactivity !== undefined) unitData.radioactivity = radioactivity;
+      if (energy !== undefined) unitData.energy = energy;
+      if (emission !== undefined) unitData.emission = emission;
       
       // UnitValidatorによる4キー完全性検証
       UnitValidator.validateFourKeyCompleteness(unitData);
@@ -258,7 +260,7 @@ export class TaskManager {
         warnings: physicalConsistency.warnings.length
       });
       
-      let responseMessage = '提案: 単位設定を追加（4キー完全性保証）';
+      let responseMessage = `提案: 単位設定を追加（${Object.keys(normalizedUnit).join(', ')}）`;
       
       if (physicalConsistency.warnings.length > 0) {
         const warningTypes = physicalConsistency.warnings.map(w => w.type);
@@ -268,7 +270,7 @@ export class TaskManager {
       return responseMessage;
       
     } catch (error) {
-      logger.error('単位設定提案エラー', { unitData: { length, angle, density, radioactivity }, error: error.message });
+      logger.error('単位設定提案エラー', { unitData: { length, angle, density, radioactivity, energy, emission }, error: error.message });
       throw error;
     }
   }
@@ -284,11 +286,16 @@ export class TaskManager {
       
       logger.info('4キー完全単位設定を取得しました', { unit: this.data.unit });
       
+      // [2.3.6] radioactivity を書いた項目があるのに unit.radioactivity が無い（POKER の入力エラー）
+      const radioactivityIssue = UnitValidator.checkRadioactivityRequirement(this.data.unit, this.data);
+
       // 保留中の変更も示す（propose 直後の get で見えないと誤解を招くため）
       return {
         unit: this.data.unit,
-        integrity: '4-key-complete',
+        integrity: radioactivityIssue ? 'radioactivity-missing' : 'complete',
         keys: Object.keys(this.data.unit),
+        defaults: { radioactivity: 'Bq', energy: 'MeV', emission: '1/s' },
+        ...(radioactivityIssue ? { issue: radioactivityIssue } : {}),
         ...(pendingInfo(this.pendingChanges,
           ['proposeUnit', 'updateUnit'], { merge: true }) || {})
       };
@@ -532,7 +539,7 @@ export class TaskManager {
         physicalConsistency: physicalConsistency.isConsistent
       });
       
-      let responseMessage = `提案: 単位設定の更新（${validationResult.changedKeys.join(', ')}）- 4キー完全性保持`;
+      let responseMessage = `提案: 単位設定の更新（${validationResult.changedKeys.join(', ')}）。書いてある値は換算しません`;
       
       if (physicalConsistency.warnings.length > 0) {
         const warningTypes = physicalConsistency.warnings.map(w => w.type);
@@ -577,7 +584,7 @@ export class TaskManager {
       }
       
       logger.info('単位系完全性検証を実行しました', {
-        hasAllFourKeys: true,
+        requiredKeysComplete: true,
         physicalConsistency: physicalConsistency.isConsistent,
         warningCount: physicalConsistency.warnings.length,
         systemAnalysis: !!systemIntegrity
@@ -585,7 +592,8 @@ export class TaskManager {
       
       return {
         integrity: 'verified',
-        fourKeyComplete: true,
+        requiredKeysComplete: true,
+        radioactivityIssue: UnitValidator.checkRadioactivityRequirement(this.data.unit, this.data),
         physicalConsistency,
         systemIntegrity,
         diagnosticReport: report,
@@ -1573,8 +1581,8 @@ export class TaskManager {
     if (!sourceData || !sourceData.inventory) {
       return { source: sourceData, added: [], skipped: [], warnings: [] };
     }
-    // 中性子線源（emission）には子孫核種の概念が無い
-    if (isNeutronInventory(sourceData.inventory)) {
+    // 中性子線源には子孫核種の概念が無い（[変更 2026-12-01 POKER 2.3.6] 光子もエネルギ線を emission で書けるので particle で見る）
+    if (this.effectiveParticle() === 'neutron') {
       return { source: sourceData, added: [], skipped: [], warnings: [] };
     }
 
@@ -1625,8 +1633,15 @@ export class TaskManager {
     }
     // 既にある線源と食い違うなら止める（光子と中性子は 1 つのデッキに混ぜない）
     const sources = (this.data && this.data.source) || [];
-    const wrong = sources.filter(s => s.inventory && isNeutronInventory(s.inventory) !== (particle === 'neutron'))
+    // [変更 2026-12-01 POKER 2.3.6] 光子もエネルギ線・群を emission [1/s] で書けるので、食い違いは
+    //   中性子にするとき radioactivity の項目、光子にするとき emission の核種（中性子の核種）で見る
+    const wrong = sources.filter(s => Array.isArray(s.inventory) && s.inventory.some(it => it && (particle === 'neutron'
+                             ? it.radioactivity !== undefined
+                             : (it.nuclide !== undefined && it.emission !== undefined))))
                          .map(s => s.name);
+    // emission で書いたエネルギ線・群は、particle を変えるとそのまま別の粒子の線源として読まれる
+    const lineSources = sources.filter(s => Array.isArray(s.inventory) && s.inventory.some(it => it && it.nuclide === undefined && it.emission !== undefined))
+                               .map(s => s.name);
     if (wrong.length > 0) {
       throw PokerMcpError.validationError(
         `particle を ${particle} にすると、線源 ${wrong.join(', ')} の inventory と合いません` +
@@ -1635,10 +1650,14 @@ export class TaskManager {
     }
     // photon にすると、中性子だけの項目 neutron_correction も消す（光子のデッキに残すと POKER の入力エラーになる）
     const dropsCorrection = particle !== 'neutron' && this.effectiveNeutronCorrection() !== null;
+    const particleBefore = this.effectiveParticle(); // [2.3.6] 変える前（下の注意のため）
     await this.dataManager.addPendingChange({ action: 'setParticle', data: { particle } });
-    const msg = particle === 'neutron'
+    let msg = particle === 'neutron'
       ? '提案: particle: neutron（中性子の計算。inventory は emission [n/s]、材料・核種は poker_getSchema の properties.particle を参照）'
       : '提案: particle を外す（光子の計算）' + (dropsCorrection ? '。中性子だけの項目 neutron_correction も消します' : '');
+    if (lineSources.length > 0 && particle !== particleBefore) {
+      msg += `。注意：線源 ${lineSources.join(', ')} のエネルギ線・群（emission）は${particle === 'neutron' ? '中性子' : '光子'}の線源として読まれます。意図どおりか確かめてください`;
+    }
     return { message: msg, particle };
   }
 
@@ -1753,25 +1772,50 @@ export class TaskManager {
     };
   }
 
-  // 線源の inventory が particle と合うか（中性子は emission、光子は radioactivity）
+  // 線源の inventory が particle と合うか
+  //   [変更 2026-12-01 POKER 2.3.6] 光子もエネルギ線・群スペクトルを emission [1/s] で書ける（核種は radioactivity）。
+  //   1 つの項目に radioactivity と emission の両方は書けない。中性子は emission だけで、核種と、エネルギ線・群を
+  //   1 つの線源に混ぜられず、核種は 1 つだけ（poker_neutron と同じ）。
   checkInventoryParticle(inventory, name) {
     if (!Array.isArray(inventory) || inventory.length === 0) return;
-    const neutronItems = inventory.filter(it => it && it.emission !== undefined).length;
-    if (neutronItems > 0 && neutronItems < inventory.length) {
-      throw PokerMcpError.validationError(
-        `線源 ${name}: emission（中性子）と radioactivity（光子）の行が混ざっています`, 'inventory', inventory);
-    }
     const particle = this.effectiveParticle();
-    if (neutronItems > 0 && particle !== 'neutron') {
-      throw PokerMcpError.validationError(
-        `線源 ${name}: emission [n/s] は中性子の線源です。先に poker_setParticle で particle: neutron にしてください`,
-        'inventory', inventory);
+    for (const it of inventory) {
+      if (!it || typeof it !== 'object') continue;
+      if (it.radioactivity !== undefined && it.emission !== undefined) {
+        throw PokerMcpError.validationError(
+          `線源 ${name}: 1 つの項目に radioactivity と emission の両方は書けません`, 'inventory', it);
+      }
+      if (particle === 'neutron' && it.radioactivity !== undefined) {
+        throw PokerMcpError.validationError(
+          `線源 ${name}: particle: neutron のデッキでは inventory を emission [n/s] で書きます（radioactivity は使えません）`,
+          'inventory', inventory);
+      }
+      if (particle !== 'neutron' && it.nuclide !== undefined && it.emission !== undefined) {
+        throw PokerMcpError.validationError(
+          `線源 ${name}: 光子の核種は radioactivity で書きます（emission は使えません）。中性子の線源なら、先に poker_setParticle で particle: neutron にしてください`,
+          'inventory', it);
+      }
     }
-    if (neutronItems === 0 && particle === 'neutron') {
-      throw PokerMcpError.validationError(
-        `線源 ${name}: particle: neutron のデッキでは inventory を emission [n/s] で書きます（radioactivity は使えません）`,
-        'inventory', inventory);
+    if (particle === 'neutron') {
+      const nucs = new Set(inventory.filter(it => it && it.nuclide !== undefined)
+        .map(it => String(it.nuclide).replace(/[^A-Za-z0-9]/g, '').toUpperCase()));
+      const lines = inventory.some(it => it && it.nuclide === undefined);
+      if (nucs.size > 0 && lines) {
+        throw PokerMcpError.validationError(
+          `線源 ${name}: 中性子の線源では、核種と、エネルギ線・群スペクトルを 1 つの線源に混ぜられません。線源を分けてください`,
+          'inventory', inventory);
+      }
+      if (nucs.size > 1) {
+        throw PokerMcpError.validationError(
+          `線源 ${name}: 中性子の線源には核種を 1 つだけ書けます。核種ごとに線源を分けてください`,
+          'inventory', inventory);
+      }
     }
+  }
+
+  // [追加 2026-12-01 POKER 2.3.6] 放射能の単位（メッセージ用。unit.radioactivity、無ければ Bq）
+  radioactivityUnitLabel() {
+    return (this.data && this.data.unit && this.data.unit.radioactivity) || 'Bq';
   }
 
   // Source操作
@@ -1801,7 +1845,7 @@ export class TaskManager {
       this.checkInventoryParticle(inventory, name);
       
       // Source構造の包括的検証（SourceValidatorを使用）
-      const validationResult = SourceValidator.validateCompleteSourceStructure(params);
+      const validationResult = SourceValidator.validateCompleteSourceStructure(params, this.data.unit); // [2.3.6] unit
       logger.info('SourceValidator検証結果', validationResult);
       
       // Transform参照チェック（geometry内にある場合）
@@ -1867,7 +1911,7 @@ export class TaskManager {
       let msg = `提案: 線源 ${name} (${type}${complexityInfo}) を追加`;
       if (daughterResult.added.length > 0) {
         const list = daughterResult.added
-          .map(d => `${d.nuclide}=${d.radioactivity.toExponential(4)}Bq(←${d.x_meta.derived_from})`)
+          .map(d => `${d.nuclide}=${d.radioactivity.toExponential(4)}${this.radioactivityUnitLabel()}(←${d.x_meta.derived_from})`)
           .join(', ');
         msg += `\n子孫核種を自動生成: ${list}`;
         msg += `\n不要な場合は poker_confirmDaughterNuclides action="reject" source_name="${name}" で除外できます`;
@@ -1915,7 +1959,7 @@ export class TaskManager {
       
       // インベントリの更新
       if (normalizedUpdates.inventory) {
-        NuclideValidator.validateInventory(normalizedUpdates.inventory);
+        NuclideValidator.validateInventory(normalizedUpdates.inventory, this.data.unit); // [2.3.6] unit
       }
       
       // geometryの更新
@@ -1981,7 +2025,7 @@ export class TaskManager {
       let umsg = `提案: 線源 ${name} の更新を保留しました`;
       if (daughterResult.added.length > 0) {
         const list = daughterResult.added
-          .map(d => `${d.nuclide}=${d.radioactivity.toExponential(4)}Bq(←${d.x_meta.derived_from})`)
+          .map(d => `${d.nuclide}=${d.radioactivity.toExponential(4)}${this.radioactivityUnitLabel()}(←${d.x_meta.derived_from})`)
           .join(', ');
         umsg += `\n子孫核種を再計算: ${list}`;
       }
@@ -2379,7 +2423,7 @@ export class TaskManager {
         throw new ValidationError('単位セクションが存在しません', 'unit', null);
       }
 
-      const requiredUnitKeys = ['length', 'angle', 'density', 'radioactivity'];
+      const requiredUnitKeys = ['length', 'angle', 'density']; // [変更 2026-12-01 POKER 2.3.6] radioactivity は使うときだけ
       const missingKeys = requiredUnitKeys.filter(key => !this.data.unit[key]);
       if (missingKeys.length > 0) {
         throw new ValidationError(`単位セクションに不足キー: ${missingKeys.join(', ')}`, 'unit', missingKeys);
@@ -2450,7 +2494,5 @@ export class TaskManager {
   }
 }
 
-// 中性子線源の inventory か（emission [n/s] の行がある）。POKER 2.3.0 から。
-function isNeutronInventory(inventory) {
-  return Array.isArray(inventory) && inventory.some(it => it && it.emission !== undefined);
-}
+// （[2.3.6] 光子もエネルギ線を emission で書けるようになったので、inventory の形では中性子か決められない。
+//   particle（effectiveParticle）で見る。旧 isNeutronInventory は使わなくなったので消した）

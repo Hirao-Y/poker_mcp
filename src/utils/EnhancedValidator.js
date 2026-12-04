@@ -204,8 +204,11 @@ class EnhancedValidator {
             if (!source.inventory) continue;
             
             for (const nuclide of source.inventory) {
+                // [2.3.6] radioactivity を書いた項目だけ、unit.radioactivity（kBq〜TBq）で Bq に換算して見る
+                if (!nuclide || typeof nuclide.radioactivity !== 'number') continue;
+                const bq = nuclide.radioactivity * ({ Bq: 1, kBq: 1e3, MBq: 1e6, GBq: 1e9, TBq: 1e12 }[(data.unit && data.unit.radioactivity) || 'Bq'] || 1);
                 // 極端な放射能値のチェック
-                if (nuclide.radioactivity > 1e17) { // 100 PBq超
+                if (bq > 1e17) { // 100 PBq超
                     result.warnings.push({
                         type: 'extremely_high_activity',
                         source: source.name,
@@ -215,7 +218,7 @@ class EnhancedValidator {
                     });
                 }
                 
-                if (nuclide.radioactivity < 1e3) { // 1 kBq未満
+                if (bq < 1e3) { // 1 kBq未満
                     result.recommendations.push({
                         type: 'low_activity',
                         source: source.name,
@@ -333,7 +336,7 @@ class EnhancedValidator {
         }
 
         // 必須単位の存在チェック
-        const requiredUnits = ['length', 'angle', 'density', 'radioactivity'];
+        const requiredUnits = ['length', 'angle', 'density']; // [変更 2026-12-01 POKER 2.3.6] radioactivity は使うときだけ
         for (const unit of requiredUnits) {
             if (!data.unit[unit]) {
                 result.errors.push({

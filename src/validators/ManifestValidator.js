@@ -216,7 +216,7 @@ export class ManifestValidator {
   }
 
   static validateSupportedRadioactivityUnit(unit, fieldName) {
-    const supportedUnits = ['Bq'];
+    const supportedUnits = ['Bq', 'kBq', 'MBq', 'GBq', 'TBq']; // [2.3.6] 接頭辞
     if (!supportedUnits.includes(unit)) {
       throw PokerMcpError.unitInvalidValue(fieldName, unit, supportedUnits);
     }

@@ -53,7 +53,7 @@ Claude Desktop 指示:
    - length: cm（建築図面との整合性）
    - angle: degree（施工図との整合性）
    - density: (g/cm³)（標準）
-   - radioactivity: (Bq)（標準）
+   - radioactivity: (Bq)（放射能で線源を書くとき。kBq〜TBq も可）
 3. poker_validateUnitIntegrity で単位系の完全性を確認
 
 設定完了後、状態を確認してください。」

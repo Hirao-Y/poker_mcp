@@ -24,7 +24,7 @@ export const sourceTools = [
         },
         inventory: {
           type: 'array',
-          description: '核種と強さの組の配列。光子: { nuclide, radioactivity [Bq] }。中性子（particle: neutron のとき）: { nuclide, emission [n/s] } または { energy [MeV], spectrum（省略時 1）, emission [n/s] }（その行の強さは spectrum × emission）。',
+          description: '核種と強さの組の配列。光子: { nuclide, radioactivity }、{ energy, spectrum, radioactivity }、{ energy, spectrum（省略時 1）, emission [1/s] }、{ group_bounds, spectrum, radioactivity か emission }（2.3.6 から。1 つの線源に混ぜてよい）。中性子（particle: neutron のとき）: { nuclide, emission [n/s] } または { energy, spectrum（省略時 1）, emission [n/s] }、{ group_bounds, spectrum, emission }（核種とエネルギ線・群は混ぜない。核種は 1 つ）。単位は unit（radioactivity・energy）。',
           minItems: 1,
           items: {
             type: 'object',
@@ -35,30 +35,42 @@ export const sourceTools = [
               },
               radioactivity: {
                 type: 'number',
-                description: '放射能（単位Bq）。光子のときだけ使う',
-                minimum: 0.001,
-                maximum: 1e18
+                description: '放射能（unit.radioactivity、既定 Bq。POKER 2.3.6 から kBq〜TBq も）。光子の核種、光子のエネルギ線（spectrum は 1 崩壊あたりの放出数）、群スペクトルで使う。0.001〜1e18 Bq',
+                exclusiveMinimum: 0
               },
               emission: {
                 type: 'number',
-                description: '中性子の放出率 (n/s)。particle: neutron のときだけ使う（radioactivity の代わり）',
+                description: '放出率。中性子は n/s（radioactivity の代わり）。光子のエネルギ線・群スペクトルでは 1/s（POKER 2.3.6 から。spectrum は割合）',
                 exclusiveMinimum: 0
               },
               energy: {
                 type: 'number',
-                description: '中性子のエネルギ (MeV)。particle: neutron のエネルギ線指定で使う（nuclide の代わり）',
+                description: 'エネルギ（unit.energy、既定 MeV）。nuclide の代わりにエネルギ線で書くとき',
                 exclusiveMinimum: 0
               },
               spectrum: {
-                type: 'number',
-                description: 'エネルギ線の割合（省略時 1）。その行の強さは spectrum × emission',
-                minimum: 0
+                description: 'エネルギ線：radioactivity と組めば 1 崩壊あたりの放出数（必須）、emission と組めば割合（省略時 1）。その行の強さは spectrum ×（radioactivity または emission）。群スペクトル：群ごとの値の並び（group_bounds より 1 個少ない）',
+                anyOf: [
+                  { type: 'number', minimum: 0 },
+                  { type: 'array', items: { type: 'number', minimum: 0 }, minItems: 1 },
+                  { type: 'string' }
+                ]
+              },
+              group_bounds: {
+                description: '群スペクトルの境界（unit.energy）。0 以上で増える数の並び（または空白区切りの文字列）で、spectrum より 1 個多い。光子は 1 桁あたり 50 本の線に分けて計算、中性子は 66 群に振り分ける（POKER 2.3.6 から）',
+                anyOf: [
+                  { type: 'array', items: { type: 'number', minimum: 0 }, minItems: 2 },
+                  { type: 'string' }
+                ]
               }
             },
             anyOf: [
               { required: ['nuclide', 'radioactivity'] },
               { required: ['nuclide', 'emission'] },
-              { required: ['energy', 'emission'] }
+              { required: ['energy', 'emission'] },
+              { required: ['energy', 'spectrum', 'radioactivity'] },
+              { required: ['group_bounds', 'spectrum', 'emission'] },
+              { required: ['group_bounds', 'spectrum', 'radioactivity'] }
             ],
             additionalProperties: false
           }
@@ -735,7 +747,7 @@ export const sourceTools = [
         },
         inventory: {
           type: 'array',
-          description: '新しい核種インベントリ。光子: { nuclide, radioactivity [Bq] }。中性子（particle: neutron のとき）: { nuclide, emission [n/s] } または { energy [MeV], spectrum（省略時 1）, emission [n/s] }（その行の強さは spectrum × emission）。',
+          description: '新しい inventory。光子: { nuclide, radioactivity }、{ energy, spectrum, radioactivity }、{ energy, spectrum（省略時 1）, emission [1/s] }、{ group_bounds, spectrum, radioactivity か emission }（2.3.6 から。1 つの線源に混ぜてよい）。中性子（particle: neutron のとき）: { nuclide, emission [n/s] } または { energy, spectrum（省略時 1）, emission [n/s] }、{ group_bounds, spectrum, emission }（核種とエネルギ線・群は混ぜない。核種は 1 つ）。単位は unit（radioactivity・energy）。',
           items: {
             type: 'object',
             properties: {
@@ -745,30 +757,42 @@ export const sourceTools = [
               },
               radioactivity: {
                 type: 'number',
-                description: '放射能 (Bq)。光子のときだけ使う',
-                minimum: 0.001,
-                maximum: 1e18
+                description: '放射能（unit.radioactivity、既定 Bq。POKER 2.3.6 から kBq〜TBq も）。光子の核種、光子のエネルギ線（spectrum は 1 崩壊あたりの放出数）、群スペクトルで使う。0.001〜1e18 Bq',
+                exclusiveMinimum: 0
               },
               emission: {
                 type: 'number',
-                description: '中性子の放出率 (n/s)。particle: neutron のときだけ使う（radioactivity の代わり）',
+                description: '放出率。中性子は n/s（radioactivity の代わり）。光子のエネルギ線・群スペクトルでは 1/s（POKER 2.3.6 から。spectrum は割合）',
                 exclusiveMinimum: 0
               },
               energy: {
                 type: 'number',
-                description: '中性子のエネルギ (MeV)。particle: neutron のエネルギ線指定で使う（nuclide の代わり）',
+                description: 'エネルギ（unit.energy、既定 MeV）。nuclide の代わりにエネルギ線で書くとき',
                 exclusiveMinimum: 0
               },
               spectrum: {
-                type: 'number',
-                description: 'エネルギ線の割合（省略時 1）。その行の強さは spectrum × emission',
-                minimum: 0
+                description: 'エネルギ線：radioactivity と組めば 1 崩壊あたりの放出数（必須）、emission と組めば割合（省略時 1）。その行の強さは spectrum ×（radioactivity または emission）。群スペクトル：群ごとの値の並び（group_bounds より 1 個少ない）',
+                anyOf: [
+                  { type: 'number', minimum: 0 },
+                  { type: 'array', items: { type: 'number', minimum: 0 }, minItems: 1 },
+                  { type: 'string' }
+                ]
+              },
+              group_bounds: {
+                description: '群スペクトルの境界（unit.energy）。0 以上で増える数の並び（または空白区切りの文字列）で、spectrum より 1 個多い。光子は 1 桁あたり 50 本の線に分けて計算、中性子は 66 群に振り分ける（POKER 2.3.6 から）',
+                anyOf: [
+                  { type: 'array', items: { type: 'number', minimum: 0 }, minItems: 2 },
+                  { type: 'string' }
+                ]
               }
             },
             anyOf: [
               { required: ['nuclide', 'radioactivity'] },
               { required: ['nuclide', 'emission'] },
-              { required: ['energy', 'emission'] }
+              { required: ['energy', 'emission'] },
+              { required: ['energy', 'spectrum', 'radioactivity'] },
+              { required: ['group_bounds', 'spectrum', 'emission'] },
+              { required: ['group_bounds', 'spectrum', 'radioactivity'] }
             ]
           },
           minItems: 1

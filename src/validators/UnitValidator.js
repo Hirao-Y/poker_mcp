@@ -3,8 +3,11 @@ import { PokerMcpError } from '../utils/mcpErrors.js';
 import { ManifestValidator } from './ManifestValidator.js';
 
 /**
- * Unit系の4キー完全性保証バリデーター
- * length, angle, density, radioactivityの4キー必須性を厳格管理
+ * Unit系のキー検証バリデーター
+ * [変更 2026-12-01 POKER 2.3.6] 必須は length, angle, density の 3 キー。
+ *   radioactivity は inventory に radioactivity を書いた項目があるときだけ要る（Bq・kBq・MBq・GBq・TBq）。
+ *   energy（MeV・keV、省略すると MeV）と emission（1/s、省略すると 1/s）は省略できる。
+ *   メソッド名（validateFourKeyCompleteness など）は呼び出し側との互換のため残す。
  */
 export class UnitValidator {
 
@@ -49,13 +52,41 @@ export class UnitValidator {
           }
         },
         radioactivity: {
-          description: '放射能の単位',
-          allowedValues: ['Bq'],
+          description: '放射能の単位（inventory に radioactivity を書くときに要る）',
+          allowedValues: ['Bq', 'kBq', 'MBq', 'GBq', 'TBq'],
           default: 'Bq',
+          required: false,
           physicalDimension: 'T^-1',
           siBase: 'Bq',
           conversionFactors: {
-            'Bq': 1.0
+            'Bq': 1.0,
+            'kBq': 1e3,
+            'MBq': 1e6,
+            'GBq': 1e9,
+            'TBq': 1e12
+          }
+        },
+        energy: {
+          description: 'エネルギーの単位（inventory の energy と group_bounds。省略すると MeV）',
+          allowedValues: ['MeV', 'keV'],
+          default: 'MeV',
+          required: false,
+          physicalDimension: 'E',
+          siBase: 'MeV',
+          conversionFactors: {
+            'MeV': 1.0,
+            'keV': 1e-3
+          }
+        },
+        emission: {
+          description: '放出率の単位（inventory の emission。省略すると 1/s）',
+          allowedValues: ['1/s'],
+          default: '1/s',
+          required: false,
+          physicalDimension: 'T^-1',
+          siBase: '1/s',
+          conversionFactors: {
+            '1/s': 1.0
           }
         }
       };
@@ -86,41 +117,66 @@ export class UnitValidator {
    * 4キー完全性の基本検証
    * 全ての必須キーの存在と型を確認
    */
+  // [追加 2026-12-01 2.3.6] 必須のキーと、書ける全部のキー（YAML に書く順）
+  static get MANDATORY_UNIT_KEYS() {
+    return Object.entries(this.REQUIRED_UNIT_KEYS).filter(([, s]) => s.required !== false).map(([k]) => k);
+  }
+  static get UNIT_KEY_ORDER() {
+    return ['length', 'angle', 'density', 'radioactivity', 'energy', 'emission'];
+  }
+
+  // [追加 2026-12-01 2.3.6] 値を基準の単位（Bq・MeV・1/s）に換算する
+  static toBase(key, value, unitData) {
+    const spec = this.REQUIRED_UNIT_KEYS[key];
+    const u = (unitData && unitData[key]) || spec.default;
+    const f = spec.conversionFactors[u];
+    return typeof value === 'number' && f !== undefined ? value * f : value;
+  }
+
+  // [追加 2026-12-01 2.3.6] inventory に radioactivity を書いた項目があるのに unit.radioactivity が無ければ、その文を返す（POKER も入力エラー）
+  static checkRadioactivityRequirement(unitData, yamlData) {
+    if (!yamlData || !Array.isArray(yamlData.source)) return null;
+    if (unitData && unitData.radioactivity) return null;
+    const uses = yamlData.source.some(s => Array.isArray(s && s.inventory) && s.inventory.some(it => it && it.radioactivity !== undefined));
+    return uses ? 'unit.radioactivity is required because an inventory item gives radioactivity' : null;
+  }
+
   static validateFourKeyCompleteness(unitData) {
     if (!unitData || typeof unitData !== 'object') {
       throw PokerMcpError.validationError(
-        'Unit data must be an object with all 4 required keys',
+        'Unit data must be an object with the required keys (length, angle, density)',
         'unitData',
         unitData
       );
     }
 
-    const providedKeys = Object.keys(unitData);
-    const requiredKeys = Object.keys(this.REQUIRED_UNIT_KEYS);
+    const providedKeys = Object.keys(unitData).filter(k => unitData[k] !== undefined && unitData[k] !== null);
+    const requiredKeys = this.MANDATORY_UNIT_KEYS;
+    const knownKeys = Object.keys(this.REQUIRED_UNIT_KEYS);
     
     // 必須キーの存在チェック
     const missingKeys = requiredKeys.filter(key => !providedKeys.includes(key));
     if (missingKeys.length > 0) {
       throw PokerMcpError.validationError(
-        `Missing required unit keys: ${missingKeys.join(', ')}. All 4 keys (length, angle, density, radioactivity) are mandatory`,
+        `Missing required unit keys: ${missingKeys.join(', ')}. length, angle and density are mandatory; radioactivity (needed when an inventory item gives radioactivity), energy and emission are optional`,
         'missingKeys',
         missingKeys
       );
     }
 
     // 余分なキーの検出
-    const extraKeys = providedKeys.filter(key => !requiredKeys.includes(key));
+    const extraKeys = providedKeys.filter(key => !knownKeys.includes(key));
     if (extraKeys.length > 0) {
       throw PokerMcpError.validationError(
-        `Unknown unit keys found: ${extraKeys.join(', ')}. Only the 4 required keys are allowed`,
+        `Unknown unit keys found: ${extraKeys.join(', ')}. Allowed keys: ${knownKeys.join(', ')}`,
         'extraKeys',
         extraKeys
       );
     }
 
     // 各キーの値検証
-    for (const [key, value] of Object.entries(unitData)) {
-      this.validateSingleUnitKey(key, value);
+    for (const key of providedKeys) {
+      this.validateSingleUnitKey(key, unitData[key]);
     }
 
     return true;
@@ -186,6 +242,7 @@ export class UnitValidator {
 
     // SI単位系との整合性チェック
     for (const [key, value] of Object.entries(unitData)) {
+      if (value === undefined || value === null) continue;
       const keySpec = this.REQUIRED_UNIT_KEYS[key];
       const conversionFactor = keySpec.conversionFactors[value];
       
@@ -297,11 +354,12 @@ export class UnitValidator {
 
     const normalized = {};
     
-    // 必須4キーを順序保証で処理
-    const keyOrder = ['length', 'angle', 'density', 'radioactivity'];
+    // 必須キーと書いてある省略できるキーを、YAML に書く順で処理
+    const keyOrder = this.UNIT_KEY_ORDER;
     
     for (const key of keyOrder) {
       const value = unitData[key];
+      if (value === undefined || value === null) continue; // [2.3.6] 省略できるキー
       const keySpec = this.REQUIRED_UNIT_KEYS[key];
       
       // 値の正規化（空白除去、小文字化）
@@ -333,8 +391,8 @@ export class UnitValidator {
     const conversionFactors = {};
     
     for (const key of Object.keys(this.REQUIRED_UNIT_KEYS)) {
-      const fromValue = fromUnits[key];
-      const toValue = toUnits[key];
+      const fromValue = fromUnits[key] || this.REQUIRED_UNIT_KEYS[key].default; // [2.3.6] 省略は既定の単位
+      const toValue = toUnits[key] || this.REQUIRED_UNIT_KEYS[key].default;
       const keySpec = this.REQUIRED_UNIT_KEYS[key];
       
       const fromFactor = keySpec.conversionFactors[fromValue];
@@ -479,6 +537,7 @@ export class UnitValidator {
       yamlData.source.forEach(source => {
         if (source.inventory) {
           source.inventory.forEach((nuclide, idx) => {
+            if (!nuclide || nuclide.radioactivity === undefined) return; // [2.3.6] radioactivity を書いた項目だけ
             usages.push({ 
               context: `source.${source.name}.inventory[${idx}]`, 
               type: 'radioactivity',
@@ -513,10 +572,13 @@ export class UnitValidator {
       this.validateFourKeyCompleteness(unitData);
       report.unitStructure = {
         status: 'valid',
-        hasAllFourKeys: true,
+        hasRequiredKeys: true,
         keys: Object.keys(unitData),
         values: unitData
       };
+      // [2.3.6] radioactivity を書いた項目があるのに unit.radioactivity が無い
+      const radioactivityIssue = this.checkRadioactivityRequirement(unitData, yamlData);
+      if (radioactivityIssue) report.criticalIssues.push(radioactivityIssue);
 
       // 物理的整合性検証
       report.physicalConsistency = this.validatePhysicalConsistency(unitData);
@@ -530,7 +592,9 @@ export class UnitValidator {
       const hasCriticalIssues = report.physicalConsistency.warnings
         .some(w => w.type === 'mixed_unit_system');
       
-      if (hasCriticalIssues) {
+      if (report.criticalIssues.length > 0) {
+        report.overallHealth = 'critical';
+      } else if (hasCriticalIssues) {
         report.overallHealth = 'warning';
         report.warnings.push('Mixed unit systems detected - may affect calculation accuracy');
       } else if (report.physicalConsistency.warnings.length > 0) {

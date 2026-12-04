@@ -84,14 +84,14 @@ poker_executeCalculation({ yaml_file: "poker.yaml", path_input: "poker.paths" })
 | **poker_updateDetector** | 検出器変更 | 位置・格子・トレース設定 |
 | **poker_deleteDetector** | 検出器削除 | 出力への影響確認 |
 
-### ⚙️ Unit操作系（5メソッド）- 4キー完全性保証
+### ⚙️ Unit操作系（5メソッド）- 必須 3 キー＋使うときのキー（v1.20.0）
 
-| メソッド | 機能 | 4必須キー |
+| メソッド | 機能 | キー |
 |---------|------|----------|
-| **poker_proposeUnit** | 単位系作成 | length, angle, density, radioactivity |
-| **poker_getUnit** | 単位系確認 | 現在の4キー設定取得 |
-| **poker_updateUnit** | 単位系変更 | 部分更新可能、4キー構造維持 |
-| **poker_validateUnitIntegrity** | 整合性検証 | 4キー完全性・物理整合性確認 |
+| **poker_proposeUnit** | 単位系作成 | 必須 length, angle, density。radioactivity（Bq〜TBq）は放射能を書く線源があるとき必須。energy（MeV/keV）・emission（1/s）は任意 |
+| **poker_getUnit** | 単位系確認 | 書いてあるキーと、書いていないキーの既定値 |
+| **poker_updateUnit** | 単位系変更 | 部分更新可能 |
+| **poker_validateUnitIntegrity** | 整合性検証 | 必須 3 キー・radioactivity の要否・物理整合性確認 |
 | **poker_analyzeUnitConversion** | 変換分析 | 単位変換係数計算 |
 
 ### 🔧 System操作系（6メソッド）- システム制御
@@ -178,6 +178,21 @@ poker_proposeSource(name="Line", type="POINT", position="0 0 0",
 - 中性子の核種は Cf252・AmBe・AmBe-Large・AmBe-Sources4C・PuBe・Cm244・Cm244-Watt。材料は VOID・Air・Water・Polyethylene・Concrete・Soil・Iron・Lead（密度は目録の値と 1% 以内）
 - `radioactivity` は使えない。子孫核種の自動補完はしない。`buildup_factor` は無視される
 - 多層（空気・VOID を除く 2 種類以上の遮蔽材を通る経路）は計算されるが、summary に警告 `NEUTRON_MULTILAYER`
+- 1 つの線源で、核種とエネルギ線・群スペクトルは混ぜられない。核種は 1 つだけ（v1.20.0。エネルギ線と群は混ぜてよい）
+
+### ☢️ 光子の放出率・群スペクトル（v1.20.0、POKER 2.3.6 以降）
+
+```
+poker_proposeSource(name="L", type="POINT", position="0 0 0",
+                    inventory=[{energy:0.662, emission:1e6}])                  # エネルギ線と放出率 [1/s]（spectrum は割合、既定 1）
+poker_proposeSource(name="G", type="POINT", position="0 0 0",
+                    inventory=[{group_bounds:"0.1 0.5 1 2", spectrum:"1 2 3", emission:1e6}])   # 群スペクトル（境界 n+1、値 n）
+```
+
+- 光子の項目は、核種＋radioactivity、エネルギ線（energy＋spectrum＋radioactivity か energy＋emission）、群スペクトル（group_bounds＋spectrum＋radioactivity か emission）。1 つの項目に radioactivity と emission の両方は書けない。核種に emission は書けない
+- 1 つの線源に核種・エネルギ線・群を混ぜて書ける（光子）
+- 群は POKER が 1 桁 50 本のエネルギ線に分けて計算する（0.01〜30 MeV の外は切り捨て、summary に警告）
+- 書くときは `poker_cui --schema` で POKER が 2.3.6 以降か確かめ、古ければ止める（確かめられなければ `note` で知らせる）
 
 ### ⚛️ 中性子の有限媒質補正（2メソッド）- neutron_correction（v1.15.0）
 
@@ -546,7 +561,7 @@ grid:
 
 ---
 
-## ⚙️ 第6章: 単位系管理（4キー完全性）
+## ⚙️ 第6章: 単位系管理（必須 3 キー）
 
 ### 推奨単位系パターン
 
@@ -570,7 +585,7 @@ units:
 
 ### Unit操作の流れ
 ```
-1. poker_proposeUnit    → 初期設定（4キー必須）
+1. poker_proposeUnit    → 初期設定（length・angle・density 必須。放射能を書くなら radioactivity も）
 2. poker_getUnit        → 現状確認
 3. poker_validateUnitIntegrity → 整合性確認
 4. poker_updateUnit     → 必要時変更
@@ -642,7 +657,7 @@ Claude Desktop指示:
 - propose ↔ update の使い分け
 - delete前の依存関係確認  
 - CMBは参照立体を先に定義
-- Unit系は4キー完全性保持
+- Unit系は length・angle・density が必須。放射能（radioactivity）を書く線源があれば unit.radioactivity も
 
 ---
 
@@ -733,7 +748,7 @@ divisions:
 - 分割数の最適化
 - 物理的妥当性の系統的確認
 
-**このクイックリファレンスで、45 ツール・10立体・4キー単位系を完全活用した高効率な放射線遮蔽計算を実現してください。**
+**このクイックリファレンスで、45 ツール・10立体・単位系を完全活用した高効率な放射線遮蔽計算を実現してください。**
 
 ---
 
