@@ -79,43 +79,31 @@ const GRID_ITEM = {
 export const detectorTools = [
   {
     name: 'poker_proposeDetector',
-    description: '新しい検出器を提案します（点・grid の線/面/体積・curve の曲線（POKER 2.3.5 以降））',
+    description: '新しい検出器を提案します。grid・curve のどちらも書かなければ点検出器、grid を書けば線/面/体積の検出器（1〜3 要素）、' +
+      'curve を書けば曲線の 1 次元検出器（POKER 2.3.5 以降）、curve と extrude を書けば曲線を押し出した面（POKER 2.3.5 以降）になります。' +
+      'grid と curve はどちらか一方だけ、extrude は curve と一緒にだけ書けます（サーバで検証します）。',
+    // v1.20.0: 一番外側を平らな properties にした（前は点・grid・curve の oneOf）。一番外側の oneOf は
+    //   Claude などのクライアントで扱えず、引数が空（properties: {}）に見えていたため。組み合わせの決まりはサーバの検証で弾く
     inputSchema: {
       type: 'object',
-      oneOf: [
-        {
-          // 点検出器スキーマ（grid・curve なし）
-          properties: { name: NAME, origin: ORIGIN, transform: TRANSFORM, only_in: ONLY_IN_SCHEMA, show_path_trace: SHOW },
-          required: ['name', 'origin', 'show_path_trace'],
-          additionalProperties: false,
-          not: { anyOf: [{ required: ['grid'] }, { required: ['curve'] }, { required: ['extrude'] }] } // grid・curve・extrude の存在を禁止
+      properties: {
+        name: NAME,
+        origin: ORIGIN,
+        grid: {
+          type: 'array',
+          description: 'エッジベクトルと分割数の組の配列（1要素=線検出器、2要素=面検出器、3要素=体積検出器）。curve と一緒には書けない',
+          minItems: 1,
+          maxItems: 3,
+          items: GRID_ITEM
         },
-        {
-          // 線/面/体積検出器スキーマ（gridプロパティ必須）
-          properties: {
-            name: NAME,
-            origin: ORIGIN,
-            grid: {
-              type: 'array',
-              description: 'エッジベクトルと分割数の組の配列（1要素=線検出器、2要素=面検出器、3要素=体積検出器）',
-              minItems: 1,
-              maxItems: 3,
-              items: GRID_ITEM
-            },
-            transform: TRANSFORM,
-            only_in: ONLY_IN_SCHEMA,
-            show_path_trace: SHOW
-          },
-          required: ['name', 'origin', 'grid', 'show_path_trace'],
-          additionalProperties: false
-        },
-        {
-          // 曲線の1次元検出器スキーマ（curve 必須、POKER 2.3.5 以降。v1.19.0）
-          properties: { name: NAME, origin: ORIGIN, curve: CURVE_SCHEMA, extrude: EXTRUDE_SCHEMA, transform: TRANSFORM, only_in: ONLY_IN_SCHEMA, show_path_trace: SHOW },
-          required: ['name', 'origin', 'curve', 'show_path_trace'],
-          additionalProperties: false
-        }
-      ]
+        curve: CURVE_SCHEMA,
+        extrude: EXTRUDE_SCHEMA,
+        transform: TRANSFORM,
+        only_in: ONLY_IN_SCHEMA,
+        show_path_trace: SHOW
+      },
+      required: ['name', 'origin', 'show_path_trace'],
+      additionalProperties: false
     }
   },
 

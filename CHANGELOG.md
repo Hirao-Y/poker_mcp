@@ -28,6 +28,13 @@ POKER 2.3.6 の線源の単位（放射能の単位・エネルギの単位・�
 - 粒子の食い違いの検査を書き方で行う：中性子にするとき `radioactivity` の線源があれば止め、光子にするとき核種に `emission` を書いた線源があれば止める。エネルギ線・群に `emission` を書いた線源は光子の放出率として読まれる旨を応答に付ける。
 - 子孫核種の補完・照合は粒子（`effectiveParticle`）で決める（`emission` の有無で中性子と決めていたのをやめた）。
 
+### 検出器（poker_proposeDetector）
+
+- 入力スキーマの一番外側を平らな `properties`（name・origin・grid・curve・extrude・transform・only_in・show_path_trace、必須は name・origin・show_path_trace）にした。前は点・grid・curve の 3 つを一番外側の `oneOf` で切り替える形で、Claude などのクライアントでは一番外側の `oneOf` を扱えず、引数が空（`properties: {}`）に見えていた（最初の版からの形。2026-12-08 に見つかった）。
+- 組み合わせの決まり（grid と curve はどちらか一方、extrude は curve と一緒に）は、前と同じくサーバの検証（DetectorValidator）で弾く。ツールの説明に、点・grid・curve・extrude の関係を書いた。
+- スキーマの `additionalProperties: false` と同じく、知らない項目を書くとエラーにした（前はスキーマに書いてあるだけで、サーバでは黙って無視していた）。
+- マニフェスト（`config/mcp-manifest.json`）を合わせた。一番外側に `properties` がなかったため、`check:manifest` はこのツールの項目を照合できていなかった。
+
 ### 試験・文書
 
 - 試験 `tests/unit-source-236.test.mjs`（`npm run test:unit236`）、`tests/poker236-gate.test.mjs`（`npm run test:poker236`）。

@@ -29,6 +29,7 @@
     "test:curve": "node tests/detector-curve.test.mjs",
     "test:onlyin": "node tests/detector-onlyin.test.mjs",
     "test:extrude": "node tests/detector-extrude.test.mjs",
+    "test:propose": "node tests/detector-propose-schema.test.mjs",
     "test:unit236": "node tests/unit-source-236.test.mjs",
     "test:poker236": "node tests/poker236-gate.test.mjs",
     "test:neutron": "node tests/neutron-source.test.mjs && node tests/neutron-correction.test.mjs && node tests/particle-check.test.mjs",

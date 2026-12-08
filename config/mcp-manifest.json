@@ -2345,299 +2345,176 @@
     },
     {
       "name": "poker_proposeDetector",
-      "description": "新しい検出器を提案します（点・grid の線/面/体積・curve の曲線（POKER 2.3.5 以降））",
+      "description": "新しい検出器を提案します。grid・curve のどちらも書かなければ点検出器、grid を書けば線/面/体積の検出器（1〜3 要素）、curve を書けば曲線の 1 次元検出器（POKER 2.3.5 以降）、curve と extrude を書けば曲線を押し出した面（POKER 2.3.5 以降）になります。grid と curve はどちらか一方だけ、extrude は curve と一緒にだけ書けます（サーバで検証します）。",
       "inputSchema": {
         "type": "object",
-        "oneOf": [
-          {
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "検出器の名前（一意である必要があります）",
-                "pattern": "^[a-zA-Z0-9_]+$",
-                "maxLength": 50
-              },
-              "origin": {
-                "type": "string",
-                "description": "検出器の基準位置（x y z形式）。曲線の検出器では最初の点",
-                "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
-              },
-              "transform": {
-                "type": "string",
-                "description": "適用する変換名（オプション）",
-                "pattern": "^[a-zA-Z0-9_]+$",
-                "maxLength": 50
-              },
-              "only_in": {
-                "description": "計算する材料（POKER 2.3.5 以降）。材料の名前 1 つか並び。この材料の zone の中の点だけを計算し、ほかの点（壁の中など）は計算しない（点の番号と並びはそのままで、.dose では NaN、サマリーでは excluded、poker_getDoseMap では value が null）。境界にちょうど乗った点は計算する。名前は入力の zone の材料（ATMOSPHERE を含む）から選ぶ（大文字小文字は区別しない）。書かなければ全部の点を計算する。.paths を読む計算（--path-input）とは一緒に使えない。",
-                "oneOf": [
-                  {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  }
-                ]
-              },
-              "show_path_trace": {
-                "type": "boolean",
-                "description": "透過線の経路トレースをサマリーに出力するか",
-                "default": false
-              }
-            },
-            "required": [
-              "name",
-              "origin",
-              "show_path_trace"
-            ],
-            "additionalProperties": false,
-            "not": {
-              "anyOf": [
-                {
-                  "required": [
-                    "grid"
-                  ]
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "検出器の名前（一意である必要があります）",
+            "pattern": "^[a-zA-Z0-9_]+$",
+            "maxLength": 50
+          },
+          "origin": {
+            "type": "string",
+            "description": "検出器の基準位置（x y z形式）。曲線の検出器では最初の点",
+            "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
+          },
+          "grid": {
+            "type": "array",
+            "description": "エッジベクトルと分割数の組の配列（1要素=線検出器、2要素=面検出器、3要素=体積検出器）。curve と一緒には書けない",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "properties": {
+                "edge": {
+                  "type": "string",
+                  "description": "エッジベクトル（x y z形式）",
+                  "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
                 },
-                {
-                  "required": [
-                    "curve"
-                  ]
-                },
-                {
-                  "required": [
-                    "extrude"
-                  ]
+                "number": {
+                  "type": "integer",
+                  "description": "分割数",
+                  "minimum": 1,
+                  "maximum": 10000
                 }
-              ]
+              },
+              "required": [
+                "edge",
+                "number"
+              ],
+              "additionalProperties": false
             }
           },
-          {
+          "curve": {
+            "type": "object",
+            "description": "曲線の1次元検出器（POKER 2.3.5 以降。grid の代わりに書く）。最初の点は origin。arc：origin を、center を通る axis のまわりに angle（入力の unit の角度。axis に対して右ねじの向きが正。1 回転以内）だけ回す円弧で、number 点を角度で等間隔に置く。線量のグラフの横軸は始点からの角度。360 度で円周（最後の点は始点と同じ）。polyline：origin から through の点を順に結ぶ折れ線。number は整数 1 つ（折れ線全体を長さで等間隔）か、区間ごとの整数の並び（各区間を grid の edge と同じく等分し、角の点が必ず入る。並びの長さは区間の数）。spline：origin と through の点を通る滑らかな曲線（向心カットマル・ロム）。number 点を曲線に沿って等間隔に置く。points：origin と through の点をそのまま使う（number は書かない）。polyline・spline・points のグラフの横軸は曲線に沿った長さ。coordinates：absolute（既定）は center・through を座標で、relative は origin からのベクトルで書く。axis は向きだけ。transform は点ごとに掛かる。点は 1000 個まで。",
             "properties": {
-              "name": {
+              "type": {
                 "type": "string",
-                "description": "検出器の名前（一意である必要があります）",
-                "pattern": "^[a-zA-Z0-9_]+$",
-                "maxLength": 50
+                "enum": [
+                  "arc",
+                  "polyline",
+                  "spline",
+                  "points"
+                ],
+                "description": "曲線の種類"
               },
-              "origin": {
+              "coordinates": {
                 "type": "string",
-                "description": "検出器の基準位置（x y z形式）。曲線の検出器では最初の点",
+                "enum": [
+                  "absolute",
+                  "relative"
+                ],
+                "description": "center・through の書き方（既定 absolute）"
+              },
+              "center": {
+                "type": "string",
+                "description": "arc：回転の中心（x y z形式）",
                 "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
               },
-              "grid": {
+              "axis": {
+                "type": "string",
+                "description": "arc：回転の軸の向き（x y z形式）",
+                "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
+              },
+              "angle": {
+                "type": "number",
+                "description": "arc：始点から終点までの角度（入力の unit の角度。0 でなく 1 回転以内）"
+              },
+              "through": {
                 "type": "array",
-                "description": "エッジベクトルと分割数の組の配列（1要素=線検出器、2要素=面検出器、3要素=体積検出器）",
                 "minItems": 1,
-                "maxItems": 3,
+                "maxItems": 999,
+                "description": "polyline・spline・points：origin の後に通る点（x y z形式）",
                 "items": {
-                  "type": "object",
-                  "properties": {
-                    "edge": {
-                      "type": "string",
-                      "description": "エッジベクトル（x y z形式）",
-                      "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
-                    },
-                    "number": {
-                      "type": "integer",
-                      "description": "分割数",
-                      "minimum": 1,
-                      "maximum": 10000
-                    }
-                  },
-                  "required": [
-                    "edge",
-                    "number"
-                  ],
-                  "additionalProperties": false
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
                 }
               },
-              "transform": {
-                "type": "string",
-                "description": "適用する変換名（オプション）",
-                "pattern": "^[a-zA-Z0-9_]+$",
-                "maxLength": 50
-              },
-              "only_in": {
-                "description": "計算する材料（POKER 2.3.5 以降）。材料の名前 1 つか並び。この材料の zone の中の点だけを計算し、ほかの点（壁の中など）は計算しない（点の番号と並びはそのままで、.dose では NaN、サマリーでは excluded、poker_getDoseMap では value が null）。境界にちょうど乗った点は計算する。名前は入力の zone の材料（ATMOSPHERE を含む）から選ぶ（大文字小文字は区別しない）。書かなければ全部の点を計算する。.paths を読む計算（--path-input）とは一緒に使えない。",
+              "number": {
+                "description": "点の数（両端を含む、2〜1000）。arc・spline は整数 1 つ。polyline は整数 1 つか区間ごとの並び。points には書かない",
                 "oneOf": [
                   {
-                    "type": "string",
-                    "minLength": 1
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 1000
                   },
                   {
                     "type": "array",
                     "minItems": 1,
                     "items": {
-                      "type": "string",
-                      "minLength": 1
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 1000
                     }
                   }
                 ]
-              },
-              "show_path_trace": {
-                "type": "boolean",
-                "description": "透過線の経路トレースをサマリーに出力するか",
-                "default": false
               }
             },
             "required": [
-              "name",
-              "origin",
-              "grid",
-              "show_path_trace"
+              "type"
             ],
             "additionalProperties": false
           },
-          {
+          "extrude": {
+            "type": "object",
+            "description": "曲線を押し出した面（POKER 2.3.5 以降。curve と一緒に書く）。曲線を edge のベクトルの向きに押し出して 2 次元の検出器にする。number は押し出しの向きの点の数（両端を含む、2〜1000）。点の並びは i + j * ni（i が曲線に沿う、j が押し出し。grid の 2 次元と同じ）。円筒面は円弧（arc、360 度）を軸の向きに押し出す。曲線が全体で edge と平行だと面にならない（誤り）。",
             "properties": {
-              "name": {
+              "edge": {
                 "type": "string",
-                "description": "検出器の名前（一意である必要があります）",
-                "pattern": "^[a-zA-Z0-9_]+$",
-                "maxLength": 50
-              },
-              "origin": {
-                "type": "string",
-                "description": "検出器の基準位置（x y z形式）。曲線の検出器では最初の点",
+                "description": "押し出しのベクトル（x y z形式）",
                 "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
               },
-              "curve": {
-                "type": "object",
-                "description": "曲線の1次元検出器（POKER 2.3.5 以降。grid の代わりに書く）。最初の点は origin。arc：origin を、center を通る axis のまわりに angle（入力の unit の角度。axis に対して右ねじの向きが正。1 回転以内）だけ回す円弧で、number 点を角度で等間隔に置く。線量のグラフの横軸は始点からの角度。360 度で円周（最後の点は始点と同じ）。polyline：origin から through の点を順に結ぶ折れ線。number は整数 1 つ（折れ線全体を長さで等間隔）か、区間ごとの整数の並び（各区間を grid の edge と同じく等分し、角の点が必ず入る。並びの長さは区間の数）。spline：origin と through の点を通る滑らかな曲線（向心カットマル・ロム）。number 点を曲線に沿って等間隔に置く。points：origin と through の点をそのまま使う（number は書かない）。polyline・spline・points のグラフの横軸は曲線に沿った長さ。coordinates：absolute（既定）は center・through を座標で、relative は origin からのベクトルで書く。axis は向きだけ。transform は点ごとに掛かる。点は 1000 個まで。",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "arc",
-                      "polyline",
-                      "spline",
-                      "points"
-                    ],
-                    "description": "曲線の種類"
-                  },
-                  "coordinates": {
-                    "type": "string",
-                    "enum": [
-                      "absolute",
-                      "relative"
-                    ],
-                    "description": "center・through の書き方（既定 absolute）"
-                  },
-                  "center": {
-                    "type": "string",
-                    "description": "arc：回転の中心（x y z形式）",
-                    "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
-                  },
-                  "axis": {
-                    "type": "string",
-                    "description": "arc：回転の軸の向き（x y z形式）",
-                    "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
-                  },
-                  "angle": {
-                    "type": "number",
-                    "description": "arc：始点から終点までの角度（入力の unit の角度。0 でなく 1 回転以内）"
-                  },
-                  "through": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 999,
-                    "description": "polyline・spline・points：origin の後に通る点（x y z形式）",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
-                    }
-                  },
-                  "number": {
-                    "description": "点の数（両端を含む、2〜1000）。arc・spline は整数 1 つ。polyline は整数 1 つか区間ごとの並び。points には書かない",
-                    "oneOf": [
-                      {
-                        "type": "integer",
-                        "minimum": 2,
-                        "maximum": 1000
-                      },
-                      {
-                        "type": "array",
-                        "minItems": 1,
-                        "items": {
-                          "type": "integer",
-                          "minimum": 2,
-                          "maximum": 1000
-                        }
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "type"
-                ],
-                "additionalProperties": false
-              },
-              "extrude": {
-                "type": "object",
-                "description": "曲線を押し出した面（POKER 2.3.5 以降。curve と一緒に書く）。曲線を edge のベクトルの向きに押し出して 2 次元の検出器にする。number は押し出しの向きの点の数（両端を含む、2〜1000）。点の並びは i + j * ni（i が曲線に沿う、j が押し出し。grid の 2 次元と同じ）。円筒面は円弧（arc、360 度）を軸の向きに押し出す。曲線が全体で edge と平行だと面にならない（誤り）。",
-                "properties": {
-                  "edge": {
-                    "type": "string",
-                    "description": "押し出しのベクトル（x y z形式）",
-                    "pattern": "^-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?\\s+-?\\d+(\\.\\d+)?$"
-                  },
-                  "number": {
-                    "type": "integer",
-                    "description": "押し出しの向きの点の数（両端を含む）",
-                    "minimum": 2,
-                    "maximum": 1000
-                  }
-                },
-                "required": [
-                  "edge",
-                  "number"
-                ],
-                "additionalProperties": false
-              },
-              "transform": {
-                "type": "string",
-                "description": "適用する変換名（オプション）",
-                "pattern": "^[a-zA-Z0-9_]+$",
-                "maxLength": 50
-              },
-              "only_in": {
-                "description": "計算する材料（POKER 2.3.5 以降）。材料の名前 1 つか並び。この材料の zone の中の点だけを計算し、ほかの点（壁の中など）は計算しない（点の番号と並びはそのままで、.dose では NaN、サマリーでは excluded、poker_getDoseMap では value が null）。境界にちょうど乗った点は計算する。名前は入力の zone の材料（ATMOSPHERE を含む）から選ぶ（大文字小文字は区別しない）。書かなければ全部の点を計算する。.paths を読む計算（--path-input）とは一緒に使えない。",
-                "oneOf": [
-                  {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  }
-                ]
-              },
-              "show_path_trace": {
-                "type": "boolean",
-                "description": "透過線の経路トレースをサマリーに出力するか",
-                "default": false
+              "number": {
+                "type": "integer",
+                "description": "押し出しの向きの点の数（両端を含む）",
+                "minimum": 2,
+                "maximum": 1000
               }
             },
             "required": [
-              "name",
-              "origin",
-              "curve",
-              "show_path_trace"
+              "edge",
+              "number"
             ],
             "additionalProperties": false
+          },
+          "transform": {
+            "type": "string",
+            "description": "適用する変換名（オプション）",
+            "pattern": "^[a-zA-Z0-9_]+$",
+            "maxLength": 50
+          },
+          "only_in": {
+            "description": "計算する材料（POKER 2.3.5 以降）。材料の名前 1 つか並び。この材料の zone の中の点だけを計算し、ほかの点（壁の中など）は計算しない（点の番号と並びはそのままで、.dose では NaN、サマリーでは excluded、poker_getDoseMap では value が null）。境界にちょうど乗った点は計算する。名前は入力の zone の材料（ATMOSPHERE を含む）から選ぶ（大文字小文字は区別しない）。書かなければ全部の点を計算する。.paths を読む計算（--path-input）とは一緒に使えない。",
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            ]
+          },
+          "show_path_trace": {
+            "type": "boolean",
+            "description": "透過線の経路トレースをサマリーに出力するか",
+            "default": false
           }
-        ]
+        },
+        "required": [
+          "name",
+          "origin",
+          "show_path_trace"
+        ],
+        "additionalProperties": false
       }
     },
     {

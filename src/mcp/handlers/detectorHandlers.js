@@ -100,11 +100,19 @@ async function requireOnlyInSupport(run) {
     : null;
 }
 
+// v1.20.0: poker_proposeDetector の入力スキーマを平らな properties にしたので、スキーマの additionalProperties: false と同じ確かめをここで行う
+const PROPOSE_DETECTOR_KEYS = ['name', 'origin', 'grid', 'curve', 'extrude', 'transform', 'only_in', 'show_path_trace'];
+
 export function createDetectorHandlers(taskManager, { schemaRunner } = {}) {
   return {
     // 検出器提案
     async proposeDetector(args) {
       try {
+        for (const k of Object.keys(args || {})) {
+          if (!PROPOSE_DETECTOR_KEYS.includes(k)) {
+            throw new ValidationError(`検出器の提案に ${k} は書けません（書けるのは ${PROPOSE_DETECTOR_KEYS.join('・')}）`, k, args[k]);
+          }
+        }
         const { name, origin, show_path_trace, transform = null } = args;
         let grid = args.grid; // デフォルト値なしで取得
         const curve = curveArg(args.curve);   // v1.19.0
