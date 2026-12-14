@@ -1,6 +1,6 @@
-# 🚀 NPX を使用したPoker MCPサーバーの起動 (v1.19.0)
+# 🚀 NPX を使用したPoker MCPサーバーの起動 (v1.20.0)
 
-> npm に公開している最新版は **1.19.0** です（2026-11-30 公開、POKER 2.3.5 に合わせた版）。
+> npm に公開している最新版は **1.20.0** です（2026-12-14 公開、POKER 2.3.6 に合わせた版。POKER 2.3.7 でも同じに使えます）。
 > 非同期ジョブ `POKER_MCP_ASYNC`・`POKER_MCP_GUI` と HTTP 版（`poker-mcp-http`）を含みます。
 > 変更の内容は [CHANGELOG.md](../CHANGELOG.md) を見てください。
 
@@ -145,7 +145,7 @@ POKER_INSTALL_PATH/         # デフォルト: C:/Poker
 
 ---
 
-## 🎯 **Claude Desktop での設定（v1.19.0推奨）**
+## 🎯 **Claude Desktop での設定（v1.20.0推奨）**
 
 ### **推奨設定**
 ```json
@@ -153,7 +153,7 @@ POKER_INSTALL_PATH/         # デフォルト: C:/Poker
   "mcpServers": {
     "poker-mcp": {
       "command": "npx",
-      "args": ["-y", "poker-mcp@1.19.0"],
+      "args": ["-y", "poker-mcp@1.20.0"],
       "env": {
         "POKER_MCP_HOME": "C:\\Users\\<username>\\poker_mcp_workspace",
         "POKER_INSTALL_PATH": "C:/Poker"
@@ -165,7 +165,7 @@ POKER_INSTALL_PATH/         # デフォルト: C:/Poker
 `<username>` はご自身のWindowsユーザー名に置き換えてください。
 
 > **⚠️ 版数の固定を推奨**
-> `poker-mcp@latest` ではなく `poker-mcp@1.19.0` のように固定してください。
+> `poker-mcp@latest` ではなく `poker-mcp@1.20.0` のように固定してください。
 > 遮蔽計算では、いつサーバが入れ替わるか分からない状態は再現性の観点から
 > 望ましくありません。更新は設定を書き換える意図的な操作として行います。
 >
@@ -195,7 +195,7 @@ POKER_INSTALL_PATH/         # デフォルト: C:/Poker
   "mcpServers": {
     "poker-mcp": {
       "command": "npx",
-      "args": ["-y", "poker-mcp@1.19.0"],
+      "args": ["-y", "poker-mcp@1.20.0"],
       "env": {
         "POKER_MCP_HOME": "/home/<username>/.poker-mcp",
         "POKER_INSTALL_PATH": "/usr/local/share/poker"
@@ -364,7 +364,7 @@ npm cache clean --force
 npx poker-mcp
 
 # 版数を指定して起動（Claude Desktop の設定では固定を推奨）
-npx -y poker-mcp@1.19.0
+npx -y poker-mcp@1.20.0
 
 # 最新版を明示して起動（動作確認用。常用は非推奨）
 npx -y poker-mcp@latest
@@ -376,13 +376,13 @@ npx -y poker-mcp@latest
 
 | 項目 | 内容 |
 |------|------|
-| 推奨起動コマンド | `npx poker-mcp`（Claude Desktop では `poker-mcp@1.19.0` のように版数を固定） |
-| ツール数 | 36（非同期ジョブ有効で 39、`poker_openGui` が外れる環境ではそれぞれ 1 減） |
+| 推奨起動コマンド | `npx poker-mcp`（Claude Desktop では `poker-mcp@1.20.0` のように版数を固定） |
+| ツール数 | 45（非同期ジョブ有効で 48、`poker_openGui` が外れる環境ではそれぞれ 1 減） |
 | 設定方法 | `claude_desktop_config.json` に `env.POKER_MCP_HOME` を追加 |
 | データ保存先 | `POKER_MCP_HOME`（未設定時: `~/.poker-mcp/`） |
 | ログ場所 | `POKER_MCP_HOME/logs/combined.log` |
 | Node.js 要件 | v18.0.0 以上 |
-| 通信方式 | STDIO（ポート開放不要）。HTTP 版 `poker-mcp-http` は v1.11.0（npm 未公開） |
+| 通信方式 | STDIO（ポート開放不要）。HTTP 版 `poker-mcp-http`（v1.11.0 から） |
 | 自動バックアップ | 有効（最大10世代） |
 
 ---
@@ -392,4 +392,4 @@ npx -y poker-mcp@latest
 - [ESSENTIAL_GUIDE.md](manuals/ESSENTIAL_GUIDE.md): 基本操作ガイド
 - [CHANGELOG.md](../CHANGELOG.md): バージョン変更履歴
 
-**Poker MCP Server v1.19.0（npm 公開版）** | 作者: Yoshihiro Hirao | ライセンス: MIT
+**Poker MCP Server v1.20.0（npm 公開版）** | 作者: Yoshihiro Hirao | ライセンス: MIT
